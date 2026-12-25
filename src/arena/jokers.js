@@ -50,6 +50,14 @@
     baja(g) { g.box(4, 3, 14, 19, ['#ffffff', '#fff6e4', '#d9c6a0']); g.tri(11, 20, 5, 13, 17, 13, '#f08a3c'); g.tri(11, 20, 11, 13, 17, 13, '#c9622a'); g.box(8, 6, 6, 7, ['#ffc79a', '#f08a3c', '#c9622a']); spark(g, 20, 20, '#ffd9a0'); },
     ensayo(g) { g.box(3, 5, 17, 17, PURPLE); g.rect(6, 5, 14, 15, '#fff6e4'); g.rect(4, 5, 1, 17, PURPLE[0]); for (let i = 0; i < 4; i++) g.rect(8, 8 + i * 3, i % 2 ? 7 : 10, 1, '#b8a98a'); g.line(20, 0, 12, 12, GOLD[1], 2); g.line(21, 1, 14, 12, GOLD[2]); g.rect(12, 13, 1, 1, DARK); spark(g, 4, 2, '#ffffff'); },
   };
+  Object.assign(DRAW, {
+    reloj(g) { g.box(1, 8, 22, 14, WOOD); for (const [x, a, b] of [[7, 0, -3], [17, 3, 0]]) { g.ellipse(x, 15, 4.6, 4.6, ['#ffffff', '#fff6e4', '#d9c6a0']); g.line(x, 15, x + a, 15 + b, DARK); g.set(x, 15, RED[1]); } g.box(4, 4, 5, 4, RED); g.box(15, 6, 5, 2, STEEL); g.rect(3, 22, 4, 2, WOOD[2]); g.rect(17, 22, 4, 2, WOOD[2]); g.rect(11, 12, 2, 6, WOOD[2]); },
+    maestro(g) { g.ellipse(12, 12, 7, 7, ['#ffe6cc', '#f7c79c', '#cf9062']); g.tri(3, 8, 21, 8, 12, 2, PURPLE[1]); g.rect(5, 7, 14, 2, PURPLE[2]); g.line(19, 6, 21, 12, GOLD[1]); g.ellipse(21, 13, 1.4, 1.6, GOLD); face(g, 12, 10, 6, 'pillo'); g.tri(7, 16, 17, 16, 12, 24, '#f4f7ff'); g.rect(7, 15, 10, 2, '#ffffff'); },
+    peon(g) { Pieces.draw(g, 'p', 4, 5, GREEN); face(g, 11.5, 9, 4, 'feliz'); g.tri(7, 4, 17, 4, 12, 0, GOLD[1]); g.rect(7, 4, 10, 2, GOLD[1]); g.rect(7, 4, 10, 1, GOLD[0]); g.set(12, 1, RED[1]); g.line(20, 7, 20, 22, STEEL[1], 1); g.tri(18, 8, 22, 8, 20, 3, STEEL[0]); g.rect(18, 17, 5, 1, GOLD[2]); },
+    arcoiris(g) { for (const [r, c] of [[11, RED[1]], [9, GOLD[1]], [7, GREEN[1]], [5, BLUE[1]], [3, PURPLE[1]]]) for (let a = Math.PI; a <= Math.PI * 2; a += 0.04) g.rect(12 + Math.cos(a) * r - 1, 16 + Math.sin(a) * r - 1, 2, 2, c); for (const x of [4, 20]) { g.ellipse(x, 18, 4, 3, ['#ffffff', '#eaf2ff', '#b4c0d8']); g.ellipse(x - 2, 19, 2, 2, '#ffffff'); } face(g, 4, 16, 3); face(g, 20, 16, 3); },
+    romance(g) { heart(g, 8, 8, 6, PINK); heart(g, 16, 14, 6, RED); face(g, 8, 7, 4, 'pillo'); face(g, 16, 13, 4, 'feliz'); spark(g, 20, 4, '#ffe27a'); spark(g, 3, 19, '#ffe27a'); },
+  });
+  Object.assign(DRAW, Runes.DRAW);
   // Retoques de tinta: un frasco del color del palo.
   for (const [id, c, ink] of [['corazon', RED, 'tinta-corazon'], ['diamante', ['#ffc79a', '#f08a3c', '#a84e1a'], 'tinta-diamante'], ['trebol', GREEN, 'tinta-trebol'], ['pica', BLUE, 'tinta-pica']]) {
     DRAW[ink] = (g) => { g.box(8, 1, 8, 4, WOOD); g.rect(9, 5, 6, 3, '#d8f3fd'); g.ellipse(12, 15, 8.6, 7.4, '#d8f3fd'); g.ellipse(12, 16, 7, 5.8, c); g.rect(5, 12, 1, 5, '#ffffff'); const s = Sprites.rows(id); s.forEach((row, y) => [...row].forEach((k, x) => { if (k !== '.') g.set(9 + x, 13 + y, '#ffffff'); })); };

@@ -98,6 +98,55 @@
       both(c, (at) => { tri(g, at(3), 20, at(10), 15, at(9), 21, VOID); spots.push([at(7), 18, 4]); g.set(at(6), 18, '#ff3b30'); g.set(at(7), 18, '#ff3b30'); g.set(at(7), 17, '#ffd0a0'); g.ellipse(at(3), 33, 1.6, 2, VOID); g.rect(Math.round(at(9)) - 1, 21, 2, 6, '#5e6474'); });
       g.rect(13, 37, 12, 2 + f, VOID); fangs(g, 13, 23, 37, 2, true, 2);
     } },
+    peon: { size: [26, 30], goo: '#8a3a5c', draw(g, f, spots) { // Peón negro: casco y lanza
+      const c = 11.5;
+      g.rect(21, 3, 2, 24, '#6b4a34'); tri(g, 20, 5, 24, 5, 22, 0, BONE[0]);
+      tri(g, c, 9, 3, 25, 20, 25, '#4a1836'); tri(g, c, 9, 3, 25, 9, 25, '#7a3054'); g.rect(3, 24, 17, 4, '#5e2446'); g.rect(3, 24, 17, 1, '#a0567c'); g.rect(6 - f, 27, 4, 3, '#240a1c'); g.rect(13 + f, 27, 4, 3, '#240a1c');
+      g.ellipse(c, 9, 7, 7, ['#8a3a5c', '#4a1836', '#240a1c']); g.rect(5, 9, 14, 4, VOID); eyes(g, c, 10, 1, 4, '#ff3b52', spots); g.rect(8, 4, 3, 1, '#d889ac');
+    } },
+    zip: { size: [36, 32], goo: '#e0b04a', draw(g, f, spots) { // Comprimido: una carpeta a punto de reventar
+      const c = 17.5; const b = f;
+      g.ellipse(c, 18, 14 + b, 11 + b, ['#ffd98a', '#c98a2e', '#6e431a']); g.rect(5, 5 - b, 12, 5, '#a8702a'); g.rect(5, 5 - b, 12, 1, '#ffd98a');
+      for (let y = 7; y < 30; y += 3) { g.rect(16, y, 2, 2, y % 2 ? '#f4f7ff' : '#9aa6c0'); g.rect(18, y + 1, 2, 2, '#59637e'); }
+      eyes(g, c, 14, 4, 5, '#ff4a2e', spots); g.rect(8, 21, 20, 4 + b, VOID); fangs(g, 8, 26, 21, 3); fangs(g, 9, 26, 24 + b, 2, false);
+      both(c, (at) => { g.line?.(at(10), 10, at(13), 15, '#6e431a'); });
+      g.box?.(15, 1, 5, 5, ['#ffffff', '#b4c0d8', '#59637e']);
+    } },
+    fantasma: { size: [36, 38], goo: '#9fd8ff', draw(g, f, spots) { // Proceso fantasma: sudario con código
+      const c = 17.5;
+      for (let y = 3; y < 32; y++) { const w = y < 15 ? Math.sqrt(Math.max(0, 144 - (15 - y) ** 2)) : 12 + (y - 15) * 0.12; for (let x = -w; x <= w; x++) g.set(c + x, y, x < -w * 0.5 ? '#d8f0ff' : x > w * 0.55 ? '#3f6fa8' : '#7fb8e8'); }
+      for (let i = 0; i < 5; i++) tri(g, 4 + i * 6, 31, 10 + i * 6, 31, 6 + i * 6 + ((i + f) % 2) * 2, 37, i % 2 ? '#3f6fa8' : '#7fb8e8');
+      both(c, (at) => { tri(g, at(11), 18, at(17), 14 + f * 3, at(11), 24, '#7fb8e8'); tri(g, at(16), 14 + f * 3, at(17), 20 + f * 3, at(14), 18 + f * 2, '#d8f0ff'); g.ellipse(at(5), 14, 3.6, 4.4, VOID); });
+      eyes(g, c, 14, 3, 4, '#ff4a6e', spots); g.ellipse(c, 24, 4, 4 + f, VOID); fangs(g, 14, 21, 21, 2, true, 2);
+      for (let i = 0; i < 6; i++) g.rect(8 + ((i * 11) % 18), 27 + (i % 3) * 2, 3, 1, '#eaf8ff');
+    } },
+    respaldo: { size: [36, 36], goo: '#5fd68a', draw(g, f, spots) { // Respaldo maldito: un disquete que sangra verde
+      const c = 17.5;
+      both(c, (at) => { tri(g, at(13), 12, at(17), 4 + f * 2, at(12), 20, '#2f8a5a'); tri(g, at(13), 22, at(17), 29 - f * 2, at(11), 27, '#1b5a3a'); });
+      g.rect(5, 4, 26, 27, '#1f5f48'); g.rect(5, 4, 26, 1, '#7ff0b0'); g.rect(5, 4, 1, 27, '#4fc08a'); g.rect(29, 5, 2, 26, '#123a2c'); tri(g, 27, 4, 31, 4, 31, 8, null);
+      g.rect(10, 4, 15, 7, '#b4c0d8'); g.rect(20, 5, 3, 5, '#33395c'); g.rect(8, 22, 20, 9, '#e8f4e4'); for (const y of [25, 28]) g.rect(10, y, 16, 1, '#8fb89c');
+      eyes(g, c, 14, 2, 5, '#c9ff5a', spots); g.rect(12, 18, 12, 3 + f, VOID); fangs(g, 12, 22, 18, 2, true, 2);
+      for (const [x, l] of [[8, 3], [16, 5], [26, 2]]) g.rect(x, 31, 1, l - f, '#5fd68a'); g.rect(16, 23, 4, 7, '#3fbf74'); g.rect(14, 25, 8, 3, '#3fbf74');
+    } },
+    jinete: { size: [42, 42], goo: '#8a3a5c', draw(g, f, spots) { // Caballo negro: la pieza, viva y con crin de fuego
+      for (let i = 0; i < 6; i++) { const y = 5 + i * 4; const l = 7 + ((i + f) % 2) * 4; tri(g, 25 + i, y, 30 + i + l * 0.6, y - 3, 27 + i, y + 6, i % 2 ? '#ff5a1f' : '#ffb52e'); }
+      tri(g, 18, 5, 33, 18, 32, 33, '#4a1836'); tri(g, 18, 5, 12, 33, 32, 33, '#4a1836'); tri(g, 20, 4, 3, 19, 21, 21, '#5e2446'); g.rect(3, 17, 13, 8, '#5e2446'); g.rect(3, 17, 10, 1, '#a0567c'); tri(g, 20, 4, 5, 17, 12, 17, '#8a3a5c');
+      tri(g, 17, 0, 15, 8, 22, 8, '#8a3a5c'); tri(g, 24, 1, 20, 9, 27, 9, '#4a1836'); g.rect(4, 23, 12, 3 + f, VOID); fangs(g, 4, 14, 23, 3, true, 2); g.rect(4, 19, 2, 2, VOID);
+      tri(g, 9, 13, 17, 11, 16, 16, VOID); g.rect(13, 12, 3, 3, '#ffcf3d'); g.set(14, 13, '#ffffff'); spots.push([14, 13, 5]);
+      g.rect(9, 32, 26, 4, '#7a3054'); g.rect(9, 32, 26, 1, '#d889ac'); g.rect(7, 36, 30, 5, '#4a1836'); g.rect(7, 36, 30, 1, '#a0567c'); for (let i = 0; i < 5; i++) g.rect(11 + i * 5, 38, 2, 2, '#d9a94e');
+    } },
+    rey: { size: [88, 90], goo: '#d9a94e', draw(g, f, spots) { // Jefe: el Rey Negro
+      const c = 43.5; const GOLD = ['#fff0b0', '#e0a83a', '#8f5a1e'];
+      both(c, (at) => { tri(g, at(20), 40, at(42), 52 - f * 3, at(18), 82, '#3a0f28'); for (let i = 0; i < 4; i++) tri(g, at(24 + i * 5), 64, at(28 + i * 5), 80 + ((i + f) % 2) * 5, at(30 + i * 4), 62, '#5e1838'); });
+      for (let y = 34; y < 78; y++) { const w = 15 + (y - 34) * 0.3; for (let x = -w; x <= w; x++) { const k = x / w; g.set(c + x, y, k < -0.6 ? '#7a3054' : k > 0.6 ? '#240a1c' : '#431430'); } }
+      for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) g.rect(36 + x * 4, 50 + y * 4, 4, 4, (x + y) % 2 ? '#f3e3bf' : '#1a0814'); // pechera de tablero
+      g.rect(17, 76, 54, 6, GOLD[1]); g.rect(17, 76, 54, 1, GOLD[0]); g.rect(13, 82, 62, 7, '#5e2446'); g.rect(13, 82, 62, 1, '#a0567c');
+      g.ellipse(c, 32, 19, 14, ['#7a3054', '#431430', '#1d0716']); g.ellipse(c, 34, 15, 10, '#0c0309');
+      eyes(g, c, 30, 3, 10, '#ff3b52', spots); const o = f * 2; g.rect(32, 40, 24, 3 + o, '#5e0f20'); fangs(g, 32, 54, 40, 4, true, 3); fangs(g, 33, 54, 44 + o, 3, false, 3);
+      g.rect(25, 17, 38, 6, GOLD[1]); g.rect(25, 17, 38, 1, GOLD[0]); g.rect(25, 22, 38, 1, GOLD[2]); for (const [x, h] of [[25, 9], [34, 7], [50, 7], [59, 9]]) { tri(g, x, 17, x + 4, 17, x + 2, 17 - h, GOLD[1]); g.ellipse(x + 2, 17 - h, 1.8, 1.8, ['#ff9aa8', '#e0304a', '#8f1a33']); }
+      g.rect(42, 0, 4, 18, GOLD[1]); g.rect(37, 4, 14, 4, GOLD[1]); g.rect(42, 0, 1, 18, GOLD[0]); g.rect(37, 4, 14, 1, GOLD[0]); g.ellipse(43.5, 20, 2.4, 2.4, ['#ff9aa8', '#e0304a', '#8f1a33']);
+      g.rect(76, 34 - f * 2, 3, 46, GOLD[2]); g.rect(76, 34 - f * 2, 1, 46, GOLD[0]); g.ellipse(77, 30 - f * 2, 5, 5, ['#ffb0ba', '#e0304a', '#6e1428']); spots.push([77, 30 - f * 2, 6]); for (let i = 0; i < 3; i++) g.rect(73, 50 + i * 3 - f * 2, 7, 2, BONE[1]);
+    } },
     ventana: { size: [84, 72], goo: '#8a4de0', draw(g, f, spots) { // Jefe 1: la ventana que nunca se cierra
       const c = 41.5;
       both(c, (at) => {

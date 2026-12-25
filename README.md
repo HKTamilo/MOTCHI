@@ -32,19 +32,33 @@ Funciona sin conexión. Todos los dibujos se hacen por código, píxel a píxel:
 
 Oleadas sin final, cada vez más difíciles. Te mueves tú; las armas disparan solas. Entre oleadas compras cartas y armas tu mano.
 
-- **16 armas**, cada una con dos familias. Con 2 de la misma familia ganas un bono, y con 4 uno mayor.
-- **6 dúos**: parejas de armas con un efecto propio.
-- **25 comodines** que cambian las reglas de tu partida.
+- **La tercera dimensión:** de repente se abre una grieta y la pelea pasa a 3D, con cerros, rampas y torres gigantes. Corres, saltas cada vez más rápido y te persigue una horda. La primera llega en la oleada 3.
+- **Cosas para pillar en el 3D:** bazuca, metralleta, cohete, patineta y resortes. Se disparan con clic o F, y la bazuca en el aire te lanza hacia arriba.
+- **Telaraña de runas:** 32 runas que desbloqueas una por una, desde el centro hacia afuera, con los puntos que ganas en cada partida. Te quedan para siempre.
+- **9 sellos** para grabar en tus armas y **16 mejoras** gratis, una al terminar cada oleada.
+- **Duelos de ajedrez** en plena pelea: tienes entre 10 y 15 segundos para dar jaque mate en una jugada.
+- **24 armas**, cada una con dos familias. Con 2 de la misma familia ganas un bono, y con 4 uno mayor.
+- **14 dúos**: parejas de armas con un efecto propio.
+- **30 comodines** que cambian las reglas de tu partida.
 - **Manos de cartas**: pares, tríos, color o escalera multiplican el daño.
-- **Tres jefes**, y enemigos corruptos desde la oleada 6.
+- **Cuatro mapas con su jefe**, once monstruos y enemigos corruptos desde la oleada 4.
 
 ![Una oleada en marcha](docs/oleadas.png)
+
+![La pelea en 3D](docs/tres-d.png)
+
+![La telaraña de runas](docs/telarana.png)
+
+![Un duelo de ajedrez](docs/duelo.png)
 
 ![La tienda, con armas, comodines y sinergias](docs/tienda.png)
 
 | Tecla | Qué hace |
 | --- | --- |
 | Flechas o WASD | Moverte |
+| Espacio | Saltar (en 3D) |
+| Clic o F | Disparar lo que pillaste (en 3D) |
+| Mouse, Q o E | Girar la cámara (en 3D) |
 | Esc o P | Pausa |
 
 ## La Garra de Oro
@@ -106,8 +120,10 @@ JavaScript, HTML y CSS sobre Electron, sin empaquetador. `npm test` prueba las r
 | --- | --- |
 | `src/core/catalog.js` | Mascotas, comidas, tesoros, decoración, misiones, logros y precios. Lo primero que conviene tocar |
 | `src/core/pet.js` | Necesidades, evolución, personalidad y la máquina |
-| `src/core/arena.js` | Reglas de Oleadas: `WEAPONS`, `FAMILIES`, `DUOS`, `JOKERS`, `FOES` y la dificultad |
-| `src/arena/` | Dibujos de Oleadas: `arsenal.js` (armas), `villains.js` (villanos), `jokers.js` (comodines) |
+| `src/core/arena.js` | Reglas de Oleadas: `WEAPONS`, `FAMILIES`, `DUOS`, `JOKERS`, `FOES`, `RUNES`, `UPGRADES` y la dificultad |
+| `src/core/web.js` | La telaraña: `THREADS`, costos y puntos por partida |
+| `src/core/chess.js` | Ajedrez de los duelos y sus problemas |
+| `src/arena/` | Dibujos de Oleadas: `arsenal.js` (armas), `villains.js` (villanos), `jokers.js` (comodines), `runes.js` (sellos y mejoras), `tree.js` (telaraña de runas), `deep.js` (motor 3D en WebGL, sin librerías) |
 | `src/shared/` | Dibujos comunes: `art.js`, `creatures.js` (mascotas), `things.js` (comidas y tesoros) |
 | `src/home/` | La casa, `room.js` (muebles), los minijuegos y el importador de imágenes |
 | `src/hotel/`, `src/machine/`, `src/chat/`, `src/pet/` | Las otras ventanas |

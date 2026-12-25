@@ -1,5 +1,6 @@
 // Reglas del juego, sin nada de Electron: se pueden probar con `npm test`.
 const C = require('./catalog');
+const Web = require('./web');
 const voice = require('./voice');
 
 const HOUR = 3600e3;
@@ -44,6 +45,7 @@ function create(now, rng = Math.random) {
     pity: 0,
     combo: { color: null, n: 0 }, // bolas seguidas del mismo color
     spot: null, // dónde quedó en el escritorio, para volver al mismo monitor
+    runes: { earned: 0, nodes: [] }, // telaraña de runas: puntos ganados y runas desbloqueadas
     arena: false, // hay una partida de oleadas por cobrar
     hotel: { rooms: 2, coins: 0, x: null, visible: true },
     customs: [], // mascotas cargadas: { id, name, png, eyes }
@@ -139,6 +141,9 @@ function migrate(saved, now) {
   for (const key of ['stats', 'traits', 'tastes', 'memory', 'settings', 'hotel']) out[key] = { ...base[key], ...saved[key] };
   if (!ownsSkin(out, out.skin)) out.skin = C.START;
   out.memory.bestStreak = Math.max(out.memory.bestStreak, out.memory.streak);
+  // Quien ya jugaba parte con puntos por su mejor oleada.
+  const earned = Math.floor(clamp(Number(saved.runes ? saved.runes.earned : Web.reward(out.memory.wave)) || 0, 0, 99999));
+  out.runes = { earned, nodes: Web.clean(saved.runes?.nodes, earned) };
   if (out.daily?.list.some((m) => !C.MISSIONS[m.id])) out.daily = null;
   return out;
 }
@@ -403,12 +408,32 @@ const ACTIONS = {
     const record = scoreboard(state, 'arena', pts, now);
     state.memory.wave = Math.max(state.memory.wave, Math.floor(clamp(Number(wave) || 0, 0, 999)));
     const chips = Math.min(240, Math.floor(pts / 8));
+    const points = Web.reward(Math.floor(clamp(Number(wave) || 0, 0, 999)));
+    state.runes.earned += points;
     state.chips += chips;
     state.stats.animo = clamp(state.stats.animo + 14);
     state.traits.jugueton += 5;
     events.push({ fx: 'sparkle', say: record ? `¡Récord en Oleadas! ${pts} puntos.` : '¡Qué batalla!' });
     gainXp(state, pts ? 14 : 0, now, events);
-    return { chips, record };
+    return { chips, record, points };
+  },
+
+  // Desbloquea una runa de la telaraña.
+  rune(state, { id }) {
+    if (!Object.hasOwn(Web.NODES, id)) return { error: 'Esa runa no existe.' };
+    const { nodes, earned } = state.runes;
+    if (nodes.includes(id)) return { error: 'Ya tienes esa runa.' };
+    if (!Web.reachable(nodes, id)) return { error: 'Primero desbloquea una runa que la toque.' };
+    const lack = Web.spent(nodes) + Web.NODES[id].cost - earned;
+    if (lack > 0) return { error: `Te faltan ${lack} puntos de runa.` };
+    nodes.push(id);
+    return { nodes: [...nodes], earned };
+  },
+
+  // Devuelve todos los puntos para repartirlos de nuevo.
+  resetRunes(state) {
+    state.runes.nodes = [];
+    return { nodes: [], earned: state.runes.earned };
   },
 
   skin(state, { id }) {
@@ -513,7 +538,7 @@ const ACTIONS = {
   },
 };
 
-const ANYTIME = ['setup', 'settings', 'buy', 'skin', 'addSkin', 'removeSkin', 'pull', 'openRoom', 'collect', 'arenaEnd', 'claim'];
+const ANYTIME = ['setup', 'settings', 'buy', 'skin', 'addSkin', 'removeSkin', 'pull', 'openRoom', 'collect', 'arenaEnd', 'claim', 'rune', 'resetRunes'];
 const WHILE_ASLEEP = ['pet', 'sleep'];
 
 function act(state, action, payload = {}, now = Date.now(), rng = Math.random) {

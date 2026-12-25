@@ -1,6 +1,8 @@
 // Oleadas: tu mascota contra los bugs. Reglas puras: misma semilla y mismas teclas, misma partida.
 // Daño de un golpe = (daño del arma + fichas) × multi. El multi sale de la mano que forman tus armas y de los comodines.
 (() => {
+  const Chess = typeof module !== 'undefined' ? require('./chess') : globalThis.Chess;
+  const Web = typeof module !== 'undefined' ? require('./web') : globalThis.Web;
   const SLOTS = 6;
   const MAX_JOKERS = 5;
   const RANKS = [2, 10];
@@ -17,6 +19,8 @@
     filo: { name: 'Filo', two: '+15 % de golpes críticos', four: 'Además, los críticos hacen ×3' },
     maquina: { name: 'Máquina', two: 'Atacas 15 % más rápido', four: 'Atacas 40 % más rápido' },
     impacto: { name: 'Impacto', two: 'Explosiones y golpes 25 % más grandes', four: '50 % más grandes, y todo empuja' },
+    realeza: { name: 'Realeza', two: 'Rematas a los enemigos con menos de 12 % de vida', four: 'Rematas con menos de 25 %, y a los jefes con menos de 8 %' },
+    suerte: { name: 'Suerte', two: '1 de cada 10 golpes hace ×4', four: '1 de cada 5 golpes hace ×4, y caen más monedas' },
   };
   // Dúos: dos armas que juntas hacen algo nuevo.
   const DUOS = {
@@ -26,10 +30,19 @@
     bombardeo: { name: 'Bombardeo', pair: ['correo', 'misil'], text: 'Un misil más, y explosiones más grandes' },
     implosion: { name: 'Implosión', pair: ['agujero', 'mina'], text: 'El agujero negro explota al cerrarse' },
     sierras: { name: 'Jaula de sierras', pair: ['escudo', 'disco'], text: 'Dos escudos más, y giran más lejos' },
+    enroque: { name: 'Enroque', pair: ['torre', 'escudo'], text: '+6 de armadura, y la Torre llega más lejos' },
+    fortaleza: { name: 'Fortaleza', pair: ['torre', 'torreta'], text: 'Las torretas duran el doble y disparan más rápido' },
+    gambito: { name: 'Gambito de dama', pair: ['reina', 'alfil'], text: 'El Alfil dispara en las ocho direcciones' },
+    nuclear: { name: 'Jaque nuclear', pair: ['reina', 'misil'], text: 'Los disparos de la Dama explotan' },
+    carga: { name: 'Carga eléctrica', pair: ['caballo', 'nube'], text: 'El Caballo y la nube golpean dos veces' },
+    casino: { name: 'Casino', pair: ['dado', 'monedero'], text: 'El dado nunca saca menos de 4' },
+    granizada: { name: 'Granizada', pair: ['cubitos', 'ventilador'], text: 'Salen 3 cubitos más, y el ventilador enfría' },
+    pinball: { name: 'Pinball', pair: ['rebote', 'cable'], text: 'La bola rebota 5 veces más, y cada rebote pega más fuerte' },
   };
 
   // kind: shot dispara, area golpea alrededor, whip golpea cerca del blanco, chain salta entre enemigos,
-  // turret coloca torretas, mine deja minas, strike cae del cielo, orbit gira a tu alrededor.
+  // turret coloca torretas, mine deja minas, strike cae del cielo, orbit gira a tu alrededor,
+  // rays dispara en direcciones fijas, como las piezas de ajedrez.
   const WEAPONS = {
     cursor: { name: 'Cursor', text: 'Dispara rápido al más cercano', tags: ['filo', 'maquina'], kind: 'shot', dmg: 6, cd: 0.5, range: 150, price: 7 },
     teclado: { name: 'Teclado', text: 'Lanza 4 teclas en abanico', tags: ['maquina', 'impacto'], kind: 'shot', dmg: 4, cd: 1, range: 105, count: 4, spread: 0.6, price: 8 },
@@ -47,6 +60,14 @@
     nube: { name: 'Nube negra', text: 'Cae un rayo sobre un enemigo al azar', tags: ['voltaje', 'impacto'], kind: 'strike', dmg: 12, cd: 1.1, range: 170, blast: 26, price: 10 },
     misil: { name: 'Descarga', text: 'Dos misiles que persiguen', tags: ['fuego', 'maquina'], kind: 'shot', dmg: 7, cd: 1.6, range: 200, count: 2, spread: 1.4, speed: 165, home: 5, blast: 20, price: 11 },
     agujero: { name: 'Agujero negro', text: 'Atrae a los enemigos y los muele', tags: ['frio', 'impacto'], kind: 'shot', dmg: 4, cd: 3.4, range: 150, speed: 55, life: 2.6, pull: 74, price: 12 },
+    torre: { name: 'Torre', text: 'Dispara en cruz y atraviesa', tags: ['realeza', 'impacto'], kind: 'rays', dmg: 9, cd: 1.15, range: 160, rays: 4, turn: 0, speed: 300, price: 9 },
+    alfil: { name: 'Alfil', text: 'Dispara en diagonal y atraviesa', tags: ['realeza', 'filo'], kind: 'rays', dmg: 8, cd: 1, range: 160, rays: 4, turn: Math.PI / 4, speed: 300, price: 9 },
+    caballo: { name: 'Caballo', text: 'Salta sobre el enemigo con más vida y lo aplasta', tags: ['realeza', 'maquina'], kind: 'strike', leap: true, dmg: 15, cd: 1.35, range: 180, blast: 32, price: 10 },
+    reina: { name: 'Dama', text: 'Dispara en ocho direcciones y atraviesa', tags: ['realeza', 'fuego'], kind: 'rays', dmg: 9, cd: 1.4, range: 175, rays: 8, turn: 0, speed: 320, price: 14 },
+    dado: { name: 'Dado', text: 'Su daño se multiplica por lo que salga, de 1 a 6', tags: ['suerte', 'impacto'], kind: 'shot', dmg: 3.5, cd: 1.1, range: 150, dice: true, speed: 230, price: 9 },
+    monedero: { name: 'Tragamonedas', text: 'Dispara 2 monedas. Quien muere con ellas puede soltar otra', tags: ['suerte', 'maquina'], kind: 'shot', dmg: 4, cd: 0.7, range: 140, count: 2, spread: 0.25, gold: 0.25, price: 10 },
+    rebote: { name: 'Bola loca', text: 'Rebota entre 5 enemigos', tags: ['suerte', 'voltaje'], kind: 'shot', dmg: 7, cd: 1.1, range: 150, bounce: 5, speed: 250, price: 10 },
+    cubitos: { name: 'Hielera', text: 'Lanza de 3 a 8 cubitos que enfrían', tags: ['suerte', 'frio'], kind: 'shot', dmg: 3.5, cd: 1.15, range: 125, rand: [3, 8], spread: 1.1, slow: 1.2, price: 9 },
   };
   const MAX_TIER = 6;
 
@@ -89,6 +110,11 @@
     club: { name: 'Club de comodines', text: '+0.2 multi por cada comodín que tengas', rarity: 'epico', price: 8, apply: (s, run) => { s.mult += run.jokers.length * 0.2; } },
     surtido: { name: 'Surtido', text: '×1.5 multi con 4 o más armas, todas distintas', rarity: 'epico', price: 10, apply: (s, run) => { if (run.weapons.length > 3 && new Set(run.weapons.map((w) => w.id)).size === run.weapons.length) s.mult *= 1.5; } },
     monocromo: { name: 'Monocromo', text: '×1.6 multi si tu mano es color o escalera', rarity: 'epico', price: 10, apply: (s) => { if (['color', 'escalera', 'real'].includes(s.hand)) s.mult *= 1.6; } },
+    reloj: { name: 'Reloj de ajedrez', text: '+6 segundos en los duelos, y atacas 8 % más rápido', rarity: 'comun', price: 5, apply: (s) => { s.think += 6; s.haste += 0.08; } },
+    maestro: { name: 'Gran maestro', text: 'Acumula +0.3 multi por cada jaque mate que des', rarity: 'raro', price: 8, grows: true, apply: (s, run, n) => { s.mult += n * 0.3; }, onMate: (j) => { j.n += 1; } },
+    peon: { name: 'Peón valiente', text: 'Acumula +0.08 multi por oleada. A las 8 se corona: además, ×1.5', rarity: 'raro', price: 7, grows: true, apply: (s, run, n) => { s.mult += n * 0.08; if (n >= 8) s.mult *= 1.5; }, onWave: (j) => { j.n += 1; } },
+    arcoiris: { name: 'Arcoíris', text: '+0.25 multi por cada familia activa', rarity: 'epico', price: 9, apply: (s) => { s.mult += Object.values(s.level).filter(Boolean).length * 0.25; } },
+    romance: { name: 'Dúo dinámico', text: '×1.5 multi si tienes un dúo de armas', rarity: 'epico', price: 9, apply: (s) => { if (Object.values(s.duos).some(Boolean)) s.mult *= 1.5; } },
     cristal: { name: 'Cristal', text: '×2 multi. Al terminar cada oleada, 1 en 6 de romperse', rarity: 'legendario', price: 11, apply: (s) => { s.mult *= 2; } },
     espejo: { name: 'Espejo', text: 'Copia al comodín de su derecha', rarity: 'legendario', price: 11 },
   };
@@ -106,7 +132,46 @@
     ensayo: { name: 'Ensayo', text: '+0.25 multi para siempre cuando juegues tu mano actual', price: 6 },
   };
 
-  // move: chase persigue, shoot guarda distancia y dispara, charge embiste, boss hace de todo.
+  // Sellos (RUNES): se graban en un arma y solo cambian los golpes de esa arma. Con 3 armas de la misma runa, resuena: hace el doble.
+  const RUNES = {
+    brasa: { name: 'Sello de brasa', text: 'Los golpes del arma queman', price: 6 },
+    escarcha: { name: 'Sello de escarcha', text: 'Los golpes del arma enfrían', price: 6 },
+    trueno: { name: 'Sello del trueno', text: '20 % de que el golpe salte a otro enemigo', price: 7 },
+    filo: { name: 'Sello del filo', text: '+20 % de críticos con esta arma', price: 7 },
+    prisa: { name: 'Sello de la prisa', text: 'El arma ataca 25 % más rápido', price: 7 },
+    gigante: { name: 'Sello del gigante', text: '+45 % de daño, pero ataca 12 % más lento', price: 7 },
+    eco: { name: 'Sello del eco', text: '20 % de atacar otra vez al instante', price: 8 },
+    sangre: { name: 'Sello de sangre', text: 'Te cura 1 cada 14 muertes de esta arma', price: 8 },
+    fortuna: { name: 'Sello de la fortuna', text: '20 % de que sus víctimas suelten otra moneda', price: 6 },
+  };
+  const RESONANCE = 3;
+  const sockets = (w) => (w.tier >= 3 ? 2 : 1);
+  const runesOf = (w) => w.runes || [];
+
+  // Mejoras: al terminar cada oleada eliges una de tres. Duran toda la partida y se acumulan hasta su máximo.
+  const UPGRADES = {
+    vida: { name: 'Corazón extra', text: '+6 de vida máxima', rarity: 'comun', max: 9, apply: (s, n) => { s.max += 6 * n; } },
+    fuerza: { name: 'Músculo', text: '+8 % de daño', rarity: 'comun', max: 9, apply: (s, n) => { s.power += 0.08 * n; } },
+    ritmo: { name: 'Pulso rápido', text: 'Atacas 6 % más rápido', rarity: 'comun', max: 9, apply: (s, n) => { s.haste += 0.06 * n; } },
+    pies: { name: 'Pies ligeros', text: '+5 % de velocidad', rarity: 'comun', max: 5, apply: (s, n) => { s.speed *= 1 + 0.05 * n; } },
+    piel: { name: 'Piel dura', text: '+2 de armadura', rarity: 'comun', max: 9, apply: (s, n) => { s.armor += 2 * n; } },
+    punteria: { name: 'Puntería', text: '+5 % de golpes críticos', rarity: 'comun', max: 6, apply: (s, n) => { s.crit += 0.05 * n; } },
+    onda: { name: 'Onda larga', text: 'Explosiones y golpes 10 % más grandes', rarity: 'comun', max: 5, apply: (s, n) => { s.reach *= 1 + 0.1 * n; } },
+    manos: { name: 'Manos largas', text: 'Recoges monedas 30 % más lejos', rarity: 'comun', max: 4, apply: (s, n) => { s.pickup *= 1 + 0.3 * n; } },
+    regen: { name: 'Autorreparación', text: 'Te curas 1 cada 9 segundos', rarity: 'raro', max: 3, apply: (s, n) => { s.regen += n / 9; } },
+    colmillo: { name: 'Colmillo', text: 'Tus críticos hacen ×0.5 más', rarity: 'raro', max: 3, apply: (s, n) => { s.critMult += 0.5 * n; } },
+    espinas: { name: 'Espinas', text: 'Quien te golpea de cerca recibe 6 veces ese daño', rarity: 'raro', max: 3, apply: (s, n) => { s.thorns += 6 * n; } },
+    rebaja: { name: 'Cliente frecuente', text: 'La tienda te cobra 8 % menos', rarity: 'raro', max: 3, apply: (s, n) => { s.off += 0.08 * n; } },
+    calma: { name: 'Mente fría', text: '+3 segundos en los duelos de ajedrez', rarity: 'raro', max: 2, apply: (s, n) => { s.think += 3 * n; } },
+    multi: { name: 'Núcleo dorado', text: '+0.3 multi', rarity: 'epico', max: 4, apply: (s, n) => { s.mult += 0.3 * n; } },
+    aliento: { name: 'Segundo aliento', text: 'La próxima vez que caigas, vuelves con media vida', rarity: 'epico', max: 1, apply: () => {} },
+    bolsillo: { name: 'Bolsillo secreto', text: 'Un espacio más para comodines', rarity: 'epico', max: 1, apply: () => {} },
+  };
+  const UPGRADE_ODDS = { comun: 66, raro: 26, epico: 8 };
+  const jokerSlots = (run) => MAX_JOKERS + (run.ups?.bolsillo || 0) + (run.web?.includes('fortuna3') ? 1 : 0);
+
+  // move: chase persigue, shoot guarda distancia y dispara, charge embiste, ghost se vuelve intocable,
+  // heal cura a los demás, leap salta encima, boss hace de todo. Sin from, solo aparece cuando otro lo llama.
   const FOES = {
     bug: { name: 'Carroñero', hp: 9, dmg: 4, speed: 40, r: 9, move: 'chase', from: 1, weight: 10 },
     spam: { name: 'Carta maldita', hp: 5, dmg: 3, speed: 62, r: 8, move: 'chase', from: 2, weight: 7 },
@@ -114,27 +179,57 @@
     popup: { name: 'Vigía', hp: 13, dmg: 5, speed: 34, r: 10, move: 'shoot', from: 4, weight: 4, coins: 2 },
     virus: { name: 'Peste', hp: 20, dmg: 5, speed: 46, r: 10, move: 'chase', from: 5, weight: 5, splits: true },
     troyano: { name: 'Troyano', hp: 40, dmg: 10, speed: 30, r: 12, move: 'charge', from: 7, weight: 3, coins: 3 },
+    zip: { name: 'Comprimido', hp: 30, dmg: 6, speed: 30, r: 11, move: 'chase', from: 5, weight: 3, coins: 2, bursts: 4 },
+    fantasma: { name: 'Proceso fantasma', hp: 18, dmg: 6, speed: 50, r: 10, move: 'ghost', from: 6, weight: 4, coins: 2 },
+    jinete: { name: 'Caballo negro', hp: 34, dmg: 9, speed: 36, r: 12, move: 'leap', from: 8, weight: 2, coins: 3 },
+    respaldo: { name: 'Respaldo maldito', hp: 28, dmg: 4, speed: 34, r: 11, move: 'heal', from: 10, weight: 1.5, coins: 3 },
+    peon: { name: 'Peón negro', hp: 11, dmg: 5, speed: 54, r: 8, move: 'chase' },
     ventana: { name: 'Ventana Eterna', title: 'La que nunca se cierra', hp: 330, dmg: 8, speed: 30, r: 28, move: 'boss', boss: true },
-    kernel: { name: 'Kernel Rojo', title: 'El corazón podrido del sistema', hp: 430, dmg: 10, speed: 36, r: 27, move: 'boss', boss: true },
-    pantallazo: { name: 'Pantallazo Azul', title: 'El último error', hp: 560, dmg: 12, speed: 40, r: 27, move: 'boss', boss: true },
+    kernel: { name: 'Kernel Rojo', title: 'El corazón podrido del sistema', hp: 520, dmg: 11, speed: 36, r: 27, move: 'boss', boss: true },
+    pantallazo: { name: 'Pantallazo Azul', title: 'El último error', hp: 620, dmg: 12, speed: 40, r: 27, move: 'boss', boss: true },
+    rey: { name: 'Rey Negro', title: 'Nadie le ha dado jaque', hp: 440, dmg: 10, speed: 34, r: 27, move: 'boss', boss: true, calls: 'peon' },
   };
 
   // Cada mapa dura cuatro oleadas y termina en un jefe.
   const MAPS = [
     { id: 'placa', name: 'Placa madre', w: 1500, h: 1100, blocks: 38, boss: 'ventana' },
+    { id: 'tablero', name: 'El tablero', w: 1680, h: 1280, blocks: 46, boss: 'rey' },
     { id: 'papelera', name: 'Papelera de reciclaje', w: 1800, h: 1200, blocks: 54, boss: 'kernel' },
     { id: 'nube', name: 'La nube', w: 2100, h: 1400, blocks: 60, boss: 'pantallazo' },
   ];
 
-  // Corruptos: enemigos de élite. Aparecen desde la oleada 6 y cada vez hay más.
+  // La grieta: de repente la oleada salta a este mapa gigante, que se ve en 3D. Ahí se puede saltar y hay altares con sellos.
+  const RIFT = { id: 'abismo', name: 'La tercera dimensión', w: 4800, h: 4000, blocks: 150, cell: 50, foe: 1.9, reach: 1.35, crowd: 2.2 };
+  // Lo que se pilla en el mapa 3D. Las armas se gastan por munición y el resto por segundos.
+  // Las armas se disparan a mano; su daño sale del promedio de las tuyas, así crecen contigo.
+  const GEAR = {
+    bazuca: { name: 'Bazuca', text: 'Dispara con clic o F. En el aire te lanza hacia arriba', ammo: 12, cd: 0.55, power: 6, speed: 330, blast: 85 },
+    metralleta: { name: 'Metralleta', text: 'Mantén clic o F para disparar sin parar', ammo: 160, cd: 0.065, power: 0.6, speed: 480 },
+    cohete: { name: 'Cohete', text: 'Mantén espacio en el aire para volar', time: 5 },
+    patineta: { name: 'Patineta', text: 'Corres mucho más rápido', time: 14 },
+    resortes: { name: 'Resortes', text: 'Saltas mucho más alto', time: 16 },
+  };
+  const BLAST_JUMP = 340;
+  const ALTAR = { r: 40, time: 2.5 };
+  const JUMP = 195;
+  const GRAVITY = 480;
+  const RUN = 1.55; // en la grieta se corre más
+  const HOP = 0.6; // y cada salto seguido suma, hasta esto
+  const aloft = (h, reach = 14) => h.z > reach; // en el aire nada del suelo te toca
+
+  // Corruptos: enemigos de élite. Aparecen desde la oleada 4 y cada vez hay más.
   const ELITES = {
     veloz: { name: 'Veloz', color: '#ffd23d', speed: 1.55, hp: 2 },
     blindado: { name: 'Blindado', color: '#7db4ff', speed: 0.9, hp: 3.4 },
     explosivo: { name: 'Explosivo', color: '#ff5a2e', speed: 1.1, hp: 2.2 },
   };
-  // Los mapas se repiten para siempre; cada vuelta son tres mapas y tres jefes.
+  // Los mapas se repiten para siempre; cada vuelta son cuatro mapas y cuatro jefes.
   const mapOf = (wave) => MAPS[Math.floor((wave - 1) / 4) % MAPS.length];
   const lapOf = (wave) => Math.floor((wave - 1) / (4 * MAPS.length)) + 1;
+
+  // Duelos: en plena pelea hay que dar mate en una jugada. Ganar limpia la pantalla y suma multi para siempre.
+  const MATE_MULT = 0.1;
+  const SLIP = 3; // segundos que cuesta una jugada equivocada
 
   // ---------- Azar repetible ----------
   function rnd(run) {
@@ -189,12 +284,17 @@
 
   function stats(run) {
     const id = hand(run.weapons);
-    const s = { hand: id, chips: 0, mult: HANDS[id].mult + (run.levels[id] || 0) * 0.25, haste: 1, speed: 82, max: 30, armor: 0, crit: 0.05, pickup: 34, interest: 5 };
+    const s = { hand: id, chips: 0, mult: HANDS[id].mult + (run.levels[id] || 0) * 0.25 + (run.mates || 0) * MATE_MULT, think: 0, jump: 1, gear: 1, echo: 0, execute: 0, ward: 0, double: false, power: 1, regen: 0, thorns: 0, off: 0, haste: 1, speed: 82, max: 30, armor: 0, crit: 0.05, pickup: 34, interest: 5 };
     Object.assign(s, synergies(run.weapons));
     s.haste += [0, 0.15, 0.4][s.level.maquina];
     s.crit += s.level.filo ? 0.15 : 0;
     s.critMult = s.level.filo > 1 ? 3 : 2;
     s.reach = [1, 1.25, 1.5][s.level.impacto];
+    if (s.duos.enroque) s.armor += 6;
+    s.resonance = {};
+    for (const id of Object.keys(RUNES)) s.resonance[id] = run.weapons.filter((w) => runesOf(w).includes(id)).length >= RESONANCE;
+    for (const [id, n] of Object.entries(run.ups || {})) UPGRADES[id].apply(s, n);
+    for (const id of run.web || []) Web.NODES[id].apply(s, run);
     run.jokers.forEach((j, i) => {
       let from = i;
       while (run.jokers[from] && run.jokers[from].id === 'espejo') from++; // varios espejos seguidos copian al mismo
@@ -208,7 +308,10 @@
   const tell = (run, hook) => { for (const j of run.jokers) JOKERS[j.id][hook]?.(j, run); };
   const tierPower = (tier) => 1.65 ** (tier - 1);
   const weaponChips = (w) => (WEAPONS[w.id].dmg + w.rank * 0.25) * tierPower(w.tier);
-  const damage = (w, s) => (weaponChips(w) + s.chips) * s.mult;
+  // 0 si el arma no tiene la runa, 1 si la tiene, 2 si además resuena.
+  const rune = (list, id, s) => (list.includes(id) ? (s.resonance[id] ? 2 : 1) : 0);
+  const damage = (w, s) => (weaponChips(w) + s.chips) * s.mult * s.power * (1 + 0.45 * rune(runesOf(w), 'gigante', s));
+  const tempo = (w, s) => s.haste * (1 + 0.25 * rune(runesOf(w), 'prisa', s)) * (runesOf(w).includes('gigante') ? 0.88 : 1);
 
   function heal(run, n) {
     run.hero.hp = Math.min(run.hero.max, run.hero.hp + n);
@@ -217,29 +320,125 @@
   // ---------- Partida ----------
   const newWeapon = (run, id) => ({ id, suit: pick(run, SUIT_IDS), rank: RANKS[0] + Math.floor(rnd(run) * (RANKS[1] - RANKS[0] + 1)), tier: 1, cd: 0 });
 
-  function create({ seed }) {
+  // web: las runas que tienes desbloqueadas en la telaraña.
+  function create({ seed, web = [] }) {
     const run = {
       v: 1, seed, rng: seed | 0, phase: 'pick', wave: 0, time: 0, clock: 0, coins: 0, kills: 0, key: 1, rerolls: 0,
       hero: { x: 0, y: 0, hp: 30, max: 30, safe: 0, dir: 1, moving: false },
       weapons: [], jokers: [], levels: {}, offers: [], map: null, foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [],
-      spawnIn: 0, best: 0,
+      spawnIn: 0, best: 0, mates: 0, ups: {}, gifts: null, blood: 0, chess: null, chessAt: [], seenChess: [], web: [...web],
     };
-    const pool = ['cursor', 'teclado', 'cable', 'hielo', 'ventilador', 'torreta', 'soplete', 'disco', 'escudo', 'nube'];
+    if (web.includes('fortuna0')) run.coins = 5;
+    if (web.includes('vida3')) run.ups.aliento = 1;
+    const pool = ['cursor', 'teclado', 'cable', 'hielo', 'ventilador', 'torreta', 'soplete', 'disco', 'escudo', 'nube', 'torre', 'alfil', 'dado', 'cubitos'];
     while (run.offers.length < 3) run.offers.push({ type: 'weapon', price: 0, card: newWeapon(run, pool.splice(Math.floor(rnd(run) * pool.length), 1)[0]) });
+    if (web.includes('arsenal3')) for (const o of run.offers) o.card.tier = 2;
     return run;
   }
 
-  function buildMap(run) {
-    const base = mapOf(run.wave);
+  // ---------- Terreno de la grieta ----------
+  // Alturas en una cuadrícula: el dibujo usa los mismos triángulos, así los pies calzan justo con el suelo.
+  function raise(run, map) {
+    const { cell } = RIFT;
+    const p = Array.from({ length: 6 }, () => between(run, 0, Math.PI * 2));
+    const cols = map.w / cell + 1;
+    const heights = [];
+    for (let j = 0; j <= map.h / cell; j++) {
+      for (let i = 0; i < cols; i++) {
+        const [x, y] = [i * cell, j * cell];
+        const wave = Math.sin(x / 210 + p[0]) * Math.cos(y / 190 + p[1]) * 56 + Math.sin((x + y) / 330 + p[2]) * 50 + Math.cos((x - y) / 420 + p[3]) * 44;
+        const t = Math.max(0, wave + 130) / 62; // mesetas unidas por rampas
+        const f = clamp((t % 1 - 0.35) / 0.65, 0, 1);
+        heights.push(Math.round((Math.floor(t) + f * f * (3 - 2 * f)) * 62));
+      }
+    }
+    Object.assign(map, { heights, cols, low: [] });
+    const all = map.blocks;
+    map.blocks = [];
+    all.forEach((b, i) => { // uno de cada tres es una plataforma a la que se puede saltar; el resto, torres
+      const floor = ground(map, b.x + b.w / 2, b.y + b.h / 2);
+      b.top = Math.round(floor + (i % 3 ? between(run, 80, i % 5 ? 170 : 340) : between(run, 18, 36)));
+      (i % 3 ? map.blocks : map.low).push(b);
+    });
+  }
+  function ground(map, x, y) {
+    if (!map.heights) return 0;
+    const cx = clamp(x / RIFT.cell, 0, map.cols - 1.001);
+    const cy = clamp(y / RIFT.cell, 0, map.heights.length / map.cols - 1.001);
+    const [i, j] = [Math.floor(cx), Math.floor(cy)];
+    const [fx, fy] = [cx - i, cy - j];
+    const at = j * map.cols + i;
+    const [b, c] = [map.heights[at + 1], map.heights[at + map.cols]];
+    if (fx + fy < 1) { const a = map.heights[at]; return a + (b - a) * fx + (c - a) * fy; }
+    const d = map.heights[at + map.cols + 1];
+    return d + (c - d) * (1 - fx) + (b - d) * (1 - fy);
+  }
+  // Lo que se pisa: el terreno o la plataforma que haya encima.
+  function surface(map, x, y, roofs = false) {
+    let top = ground(map, x, y);
+    if (roofs) for (const b of map.blocks) if (b.top > top && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) top = b.top;
+    if (map.low) for (const b of map.low) if (b.top > top && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) top = b.top;
+    return top;
+  }
+
+  // Correr y saltar en la grieta. h.z es la altura sobre lo que hay debajo.
+  function moveDeep(run, input, s, dt, events) {
+    const h = run.hero;
+    const { map } = run;
+    const under = surface(map, h.x, h.y, true);
+    const from = under + h.z;
+    const ride = run.gear.time;
+    const pressed = input.jump && !h.held; // recién apretado, no mantenido
+    h.held = !!input.jump;
+    const len = Math.hypot(input.x, input.y);
+    if (h.moving) {
+      const [dx, dy] = [input.x / Math.max(1, len), input.y / Math.max(1, len)];
+      const slope = h.z || under > ground(map, h.x, h.y) + 1 ? 0 : (ground(map, h.x + dx * 12, h.y + dy * 12) - ground(map, h.x, h.y)) / 12;
+      const speed = s.speed * RUN * (1 + h.hop) * (ride.patineta ? 1.6 : 1) * clamp(1 - slope * 0.4, 0.6, 1.5); // cuesta abajo se vuela
+      h.x += dx * speed * dt;
+      h.y += dy * speed * dt;
+      collide({ w: map.w, h: map.h, blocks: [...map.blocks, ...map.low].filter((b) => b.top > from + 6) }, h, 7); // volando se puede llegar a los techos
+    }
+    const floor = surface(map, h.x, h.y, true);
+    h.roof = inBlock(map, h.x, h.y);
+    if (!h.z) {
+      h.chain = Math.max(0, h.chain - dt);
+      if (!h.chain) h.hop = Math.max(0, h.hop - dt * 0.8);
+      if (input.jump) {
+        if (h.chain && h.moving) h.hop = Math.min(HOP, h.hop + 0.12);
+        h.vz = JUMP * (ride.resortes ? 1.6 : 1) * s.jump + clamp(h.climb, 0, 160) * 0.5; // una rampa te lanza más alto
+        h.z = Math.max(0.01, from + h.vz * dt - floor);
+        events.push({ t: 'jump', hop: h.hop });
+        return;
+      }
+      if (floor < from - 10) { h.vz = 0; h.z = from - floor; } // se acabó la plataforma
+      else if (h.climb > 60 && floor < from + h.climb * 0.4 * dt) { h.vz = h.climb * 0.9; h.z = Math.max(0.01, from + h.vz * dt - floor); } // despega en la cima
+      else h.climb = clamp((floor - from) / dt, -200, 200);
+      return;
+    }
+    if (s.double && pressed && !h.twice) { h.twice = true; h.vz = JUMP * s.jump; events.push({ t: 'jump', hop: 0.6 }); }
+    h.z = from + h.vz * dt - floor;
+    h.vz -= GRAVITY * dt;
+    h.jet = !!(input.jump && ride.cohete && h.vz < 150);
+    if (h.jet) { // el combustible se gasta solo al usarlo
+      h.vz = h.z > 380 ? Math.min(h.vz, 0) : Math.min(230, h.vz + 1500 * dt);
+      ride.cohete = Math.max(0, ride.cohete - dt);
+    }
+    if (h.z <= 0) { Object.assign(h, { z: 0, vz: 0, climb: 0, chain: 0.2, twice: false }); events.push({ t: 'land', x: h.x, y: h.y }); }
+  }
+
+  function buildMap(run, base = mapOf(run.wave)) {
     const map = { id: base.id, name: base.name, w: base.w, h: base.h, blocks: [] };
-    for (let i = 0; i < 900 && map.blocks.length < base.blocks; i++) {
+    for (let i = 0; i < 2000 && map.blocks.length < base.blocks; i++) {
       const b = { w: Math.round(between(run, 3, 10)) * 8, h: Math.round(between(run, 3, 7)) * 8, look: Math.floor(rnd(run) * 3) };
+      if (base.cell) { const k = rnd(run) < 0.25 ? 3 : 1.5; b.w = Math.round(b.w * k); b.h = Math.round(b.h * k); }
       b.x = Math.round(between(run, 40, map.w - b.w - 40));
       b.y = Math.round(between(run, 40, map.h - b.h - 40));
-      const nearStart = Math.abs(b.x + b.w / 2 - map.w / 2) < 110 && Math.abs(b.y + b.h / 2 - map.h / 2) < 90;
+      const nearStart = Math.abs(b.x + b.w / 2 - map.w / 2) < 110 + (base.cell ? b.w / 2 : 0) && Math.abs(b.y + b.h / 2 - map.h / 2) < 90 + (base.cell ? b.h / 2 : 0);
       const clear = map.blocks.every((o) => b.x > o.x + o.w + 44 || o.x > b.x + b.w + 44 || b.y > o.y + o.h + 44 || o.y > b.y + b.h + 44);
       if (clear && !nearStart) map.blocks.push(b);
     }
+    if (base.cell) raise(run, map);
     run.map = map;
     run.hero.x = map.w / 2;
     run.hero.y = map.h / 2;
@@ -286,12 +485,149 @@
   const isBossWave = (wave) => wave % 4 === 0;
   const waveTime = (wave) => Math.min(45, 24 + wave * 2);
   // Hasta la 12 crece suave; después cada oleada multiplica, así que ninguna partida es eterna.
-  const toughness = (wave) => (1 + 0.3 * (wave - 1) + 0.045 * (wave - 1) ** 2) * 1.07 ** Math.max(0, wave - 12);
+  const toughness = (wave) => (1 + 0.38 * (wave - 1) + 0.085 * (wave - 1) ** 2) * 1.07 ** Math.max(0, wave - 12);
+
+  // En qué segundos de la oleada aparece un duelo. El primero llega siempre en la oleada 2.
+  function duelTimes(run) {
+    const { wave } = run;
+    if (wave < 2) return [];
+    if (isBossWave(wave)) return rnd(run) < 0.6 ? [between(run, 6, 13)] : [];
+    const at = [];
+    if (wave === 2 || rnd(run) < 0.7) at.push(waveTime(wave) * between(run, 0.2, 0.5));
+    if (wave >= 9 && rnd(run) < 0.45) at.push(waveTime(wave) * between(run, 0.62, 0.85));
+    return at;
+  }
+
+  // La primera grieta llega siempre en la oleada 3; después, de sorpresa.
+  const riftTime = (run) => (run.wave === 3 || (run.wave > 4 && !isBossWave(run.wave) && rnd(run) < 0.35) ? between(run, 3, 6) : 0);
+  function openRift(run, events) {
+    for (const c of run.loot) run.coins += c.n;
+    run.home = run.map;
+    buildMap(run, RIFT);
+    Object.assign(run, { deep: true, riftAt: 0, foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [], altars: [], spawnIn: 1.4, time: run.time + 10 });
+    run.hero.safe = 2.4;
+    for (let i = 0; i < 9; i++) { const p = spotNear(run, 300, 1300, 14); if (p) (i < 6 ? run.chests : run.altars).push(i < 6 ? p : { ...p, charge: 0 }); }
+    Object.assign(run, { drops: [], dropIn: 5, gear: { gun: null, time: {} } });
+    dropGear(run, 'bazuca', 110, 190); // dos cosas cerca para empezar
+    dropGear(run, 'patineta', 110, 190);
+    for (let i = 0; i < 9; i++) dropGear(run, Object.keys(GEAR)[i % 5], 280, 1200);
+    events.push({ t: 'rift' });
+  }
+  function dropGear(run, id, lo, hi) {
+    const p = spotNear(run, lo, hi, 14);
+    if (p) run.drops.push({ x: p.x, y: p.y, id });
+  }
+  function useGear(run, input, s, dt, events) {
+    const h = run.hero;
+    const { gear } = run;
+    run.dropIn -= dt;
+    if (run.dropIn <= 0) { run.dropIn = 5; if (run.drops.length < 14) dropGear(run, pick(run, Object.keys(GEAR)), 220, 480); }
+    for (const id of Object.keys(gear.time)) {
+      if (id !== 'cohete') gear.time[id] -= dt;
+      if (gear.time[id] <= 0) { delete gear.time[id]; events.push({ t: 'spent', id }); }
+    }
+    run.drops = run.drops.filter((d) => {
+      if (h.z > 60 || !near(d, h, 26)) return true;
+      const g = GEAR[d.id];
+      if (g.ammo) gear.gun = { id: d.id, ammo: Math.round(g.ammo * s.gear), cd: 0.15 };
+      else gear.time[d.id] = g.time * s.gear;
+      events.push({ t: 'gear', x: d.x, y: d.y, id: d.id });
+      return false;
+    });
+    const { gun } = gear;
+    if (!gun) return;
+    gun.cd = Math.max(0, gun.cd - dt);
+    if (!input.shoot || gun.cd > 0 || !run.weapons.length) return;
+    const g = GEAR[gun.id];
+    const dmg = (run.weapons.reduce((sum, w) => sum + damage(w, s), 0) / run.weapons.length) * g.power;
+    gun.cd = g.cd;
+    gun.ammo -= 1;
+    if (gun.id === 'bazuca' && h.z > 0) { // el salto con cohete: explota a tus pies
+      explode(run, h.x, h.y, g.blast, dmg, s, events, 'bazuca', []);
+      h.vz = BLAST_JUMP;
+      events.push({ t: 'boost' });
+    } else {
+      // Ayuda a apuntar: el enemigo más cercano a la mira, si está cerca de ella.
+      let a = input.aim || 0;
+      let best = 0.34;
+      for (const f of run.foes) {
+        if (f.hp <= 0 || f.ghost || !near(f, h, 420)) continue;
+        const want = Math.atan2(f.y - h.y, f.x - h.x);
+        const off = Math.abs(Math.atan2(Math.sin(want - (input.aim || 0)), Math.cos(want - (input.aim || 0))));
+        if (off < best) { best = off; a = want; }
+      }
+      if (!g.blast) a += between(run, -0.05, 0.05);
+      const life = g.blast ? 1.1 : 0.7;
+      run.shots.push({ x: h.x + Math.cos(a) * 14, y: h.y + Math.sin(a) * 14, z: h.z, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed, life, full: life, dmg, look: gun.id, runes: [], hit: [], pierce: 0, slow: 0, burn: 0, blast: g.blast || 0, pull: 0, home: 0, back: false, r: g.blast ? 9 : 6 });
+      events.push({ t: 'gun', id: gun.id, a });
+    }
+    if (gun.ammo <= 0) { gear.gun = null; events.push({ t: 'spent', id: gun.id }); }
+  }
+  // Quédate dentro del círculo y el altar graba una runa al azar en el arma que menos tenga.
+  function useAltars(run, dt, events) {
+    run.altars = run.altars.filter((o) => {
+      o.charge = near(o, run.hero, ALTAR.r) ? o.charge + dt : Math.max(0, o.charge - dt);
+      if (o.charge < ALTAR.time) return true;
+      const w = run.weapons.reduce((a, b) => (runesOf(b).length < runesOf(a).length ? b : a));
+      const id = pick(run, Object.keys(RUNES).filter((r) => !runesOf(w).includes(r)));
+      engrave(w, id);
+      events.push({ t: 'altar', x: o.x, y: o.y, id, weapon: w.id });
+      return false;
+    });
+  }
+
+  function openDuel(run, s, events) {
+    const level = run.wave < 6 ? 0 : run.wave < 12 ? 1 : 2;
+    const seen = run.seenChess ||= [];
+    let free = Chess.PUZZLES[level].filter((p) => !seen.includes(p));
+    if (!free.length) { run.seenChess = []; free = Chess.PUZZLES[level]; }
+    const puzzle = pick(run, free);
+    run.seenChess.push(puzzle);
+    const board = Chess.parse(puzzle);
+    const limit = clamp(15 - Math.floor((run.wave - 2) / 2), 10, 15) + s.think;
+    run.chess = { board: rnd(run) < 0.5 ? Chess.flip(board) : board, time: limit, limit };
+    run.phase = 'chess';
+    events.push({ t: 'chess' });
+  }
+
+  // Perder un duelo duele, pero nunca mata: quita un cuarto de la vida y llegan ocho peones.
+  function loseDuel(run, events) {
+    const h = run.hero;
+    const { board } = run.chess;
+    const n = Math.min(Math.ceil(h.hp) - 1, Math.round(h.max * 0.25));
+    Object.assign(run, { phase: 'wave', chess: null });
+    h.hp = Math.max(1, h.hp - n);
+    h.safe = 1.5;
+    tell(run, 'onHurt');
+    events.push({ t: 'unmated', ...Chess.mates(board)[0] }, { t: 'ouch', x: h.x, y: h.y, n });
+    for (let i = 0; i < 8; i++) { const p = spotNear(run, 115, 160, 8); if (p) spawn(run, 'peon', p); }
+  }
+
+  // Una jugada de las blancas. Devuelve error si es ilegal, wrong si no es mate, o mate con lo que pasó.
+  function chessMove(run, from, to) {
+    if (run.phase !== 'chess') return { error: 'No hay duelo.' };
+    const { board } = run.chess;
+    if (!Chess.moves(board, true).some((m) => m.from === from && m.to === to)) return { error: 'Esa jugada no se puede.' };
+    if (!Chess.isMate(Chess.play(board, { from, to }), false)) { run.chess.time -= SLIP; return { wrong: true }; }
+    const h = run.hero;
+    const events = [{ t: 'mate', x: h.x, y: h.y, r: 330 }];
+    Object.assign(run, { phase: 'wave', chess: null, mates: (run.mates || 0) + 1 });
+    h.safe = 1.5;
+    tell(run, 'onMate');
+    const s = stats(run);
+    const { best } = run;
+    for (const f of [...run.foes]) if (near(f, h, 330)) hurtFoe(run, f, f.max * (FOES[f.id].boss ? 0.12 : 2), s, events, { sub: true, look: 'reina', sure: true });
+    run.best = best; // el récord de daño es solo de tus armas
+    run.foes = run.foes.filter((f) => f.hp > 0);
+    run.coins += 4 + Math.floor(run.wave / 3);
+    return { mate: true, events };
+  }
 
   function startWave(run) {
     run.wave += 1;
     if (!run.map || (run.wave - 1) % 4 === 0) buildMap(run);
-    Object.assign(run, { phase: 'wave', foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [], offers: [], spawnIn: 0.6, time: waveTime(run.wave), clock: 0 });
+    Object.assign(run, { phase: 'wave', foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [], offers: [], spawnIn: 0.6, time: waveTime(run.wave), clock: 0, chess: null, chessAt: duelTimes(run), deep: false, altars: [], drops: [], gear: { gun: null, time: {} }, riftAt: riftTime(run) });
+    Object.assign(run.hero, { z: 0, vz: 0, hop: 0, chain: 0, climb: 0 });
     run.hero.max = stats(run).max;
     run.hero.hp = run.hero.max;
     run.hero.safe = 1;
@@ -310,28 +646,32 @@
 
   function spawn(run, id, p, extra = {}) {
     const base = FOES[id];
-    const hp = Math.round(base.hp * toughness(run.wave));
+    const hp = Math.round(base.hp * toughness(run.wave) * (run.deep && !base.boss ? 0.7 : 1)); // en la horda cada uno aguanta menos
     const foe = { key: run.key++, id, x: p.x, y: p.y, hp, max: hp, r: base.r, cd: between(run, 1, 2.2), slow: 0, rush: 0, dx: 0, dy: 0, side: rnd(run) < 0.5 ? 1 : -1, bite: 0, burn: 0, ...extra };
     run.foes.push(foe);
     return foe;
   }
 
   // sub marca los golpes que nacen de otro golpe (quemadura, chispa): no encadenan más efectos.
-  function hurtFoe(run, foe, amount, s, events, { sub = false, look = '', burn = 0 } = {}) {
-    if (foe.hp <= 0) return;
-    const crit = !sub && rnd(run) < s.crit;
-    let k = crit ? s.critMult : 1;
+  function hurtFoe(run, foe, amount, s, events, { sub = false, look = '', burn = 0, gold = 0, sure = false, runes = [] } = {}) {
+    if (foe.hp <= 0 || (foe.ghost && !sure)) return;
+    const lucky = !sub && s.level.suerte > 0 && rnd(run) < s.level.suerte * 0.1;
+    const crit = lucky || (!sub && rnd(run) < s.crit + 0.2 * rune(runes, 'filo', s));
+    let k = lucky ? 4 : crit ? s.critMult : 1;
     if (foe.slow > 0) k *= [1, 1.25, 1.5][s.level.frio];
     if (foe.elite === 'blindado') k *= 0.7;
     const n = Math.max(1, Math.round(amount * k));
     foe.hp -= n;
+    if (foe.hp < foe.max * Math.max((FOES[foe.id].boss ? [0, 0, 0.08] : [0, 0.12, 0.25])[s.level.realeza], FOES[foe.id].boss ? 0 : s.execute)) foe.hp = 0; // remate
     run.best = Math.max(run.best, n);
     events.push({ t: 'hit', x: foe.x, y: foe.y - foe.r, n, crit, key: foe.key, look });
     if (!sub) {
-      const heat = Math.max(burn, [0, 0.12, 0.24][s.level.fuego]);
+      const heat = Math.max(burn, [0, 0.12, 0.24][s.level.fuego], 0.18 * rune(runes, 'brasa', s));
       if (heat) { foe.heat = Math.max(foe.burn > 0 ? foe.heat : 0, amount * heat); foe.burn = 2; foe.tick ??= 0.5; }
       if (s.level.frio && rnd(run) < 0.2 * s.level.frio) foe.slow = Math.max(foe.slow, 1.2);
-      if (s.level.voltaje && rnd(run) < [0, 0.15, 0.35][s.level.voltaje]) {
+      if (runes.includes('escarcha')) foe.slow = Math.max(foe.slow, 1.1 * rune(runes, 'escarcha', s));
+      const jump = [0, 0.15, 0.35][s.level.voltaje] + 0.2 * rune(runes, 'trueno', s);
+      if (jump && rnd(run) < jump) {
         const other = closest(run.foes, foe, 80, [foe.key]);
         if (other) {
           events.push({ t: 'chain', points: [{ x: foe.x, y: foe.y }, { x: other.x, y: other.y }] });
@@ -345,27 +685,44 @@
     tell(run, 'onKill');
     events.push({ t: 'die', x: foe.x, y: foe.y, id: foe.id });
     if (foe.elite === 'explosivo') for (let i = 0; i < 8; i++) dart(run, foe, (i / 8) * Math.PI * 2, 80, base.dmg * 0.7);
-    const coins = base.boss ? 12 : foe.elite ? 4 : foe.child ? 0 : rnd(run) < 0.36 ? base.coins || 1 : 0;
+    const coins = base.boss ? 12 : foe.elite ? 4 : foe.child ? 0 : rnd(run) < (s.level.suerte > 1 ? 0.5 : 0.36) * (run.deep ? 0.5 : 1) ? base.coins || 1 : 0;
+    if (runes.includes('sangre')) { run.blood = (run.blood || 0) + rune(runes, 'sangre', s); if (run.blood >= 14) { run.blood -= 14; heal(run, 1); } }
+    const extra = gold + 0.2 * rune(runes, 'fortuna', s);
+    if (extra && !foe.child && rnd(run) < extra) run.loot.push({ x: foe.x, y: foe.y, n: 1 });
     for (let i = 0; i < coins; i++) run.loot.push({ x: foe.x + between(run, -9, 9) * (base.boss ? 3 : 1), y: foe.y + between(run, -9, 9) * (base.boss ? 3 : 1), n: 1 });
+    if (base.bursts) for (let i = 0; i < base.bursts; i++) spawn(run, 'spam', { x: foe.x + between(run, -12, 12), y: foe.y + between(run, -12, 12) }, { child: true });
     if (base.splits && !foe.child) {
       for (const d of [-1, 1]) spawn(run, foe.id, { x: foe.x + d * 9, y: foe.y }, { child: true, r: 6, hp: Math.ceil(foe.max * 0.35), max: Math.ceil(foe.max * 0.35) });
     }
   }
 
-  function explode(run, x, y, r, dmg, s, events, look) {
-    for (const f of [...run.foes]) if (near(f, { x, y }, r + f.r)) hurtFoe(run, f, dmg, s, events, { look });
+  function explode(run, x, y, r, dmg, s, events, look, runes) {
+    for (const f of [...run.foes]) if (near(f, { x, y }, r + f.r)) hurtFoe(run, f, dmg, s, events, { look, runes });
     events.push({ t: 'blast', x, y, r, look });
   }
 
   function hurtHero(run, amount, s, events) {
     const h = run.hero;
     if (h.safe > 0 || run.phase !== 'wave') return;
-    const grow = 1 + (run.wave - 1) * 0.09 + Math.max(0, run.wave - 12) * 0.08;
+    if (s.ward && !(h.ward > 0)) { // la burbuja se come el golpe
+      h.ward = s.ward;
+      h.safe = 0.45;
+      events.push({ t: 'ward', x: h.x, y: h.y });
+      return;
+    }
+    const grow = 1 + (run.wave - 1) * 0.12 + Math.max(0, run.wave - 12) * 0.08;
     const n = Math.max(1, Math.round((amount * grow * 12) / (12 + s.armor)));
     h.hp -= n;
     h.safe = 0.45;
     tell(run, 'onHurt');
     events.push({ t: 'ouch', x: h.x, y: h.y, n });
+    if (h.hp <= 0 && run.ups?.aliento) { // se gasta al usarse
+      delete run.ups.aliento;
+      h.hp = Math.ceil(h.max / 2);
+      h.safe = 2.5;
+      events.push({ t: 'revive', x: h.x, y: h.y });
+      return;
+    }
     if (h.hp <= 0) {
       h.hp = 0;
       run.phase = 'lost';
@@ -378,7 +735,7 @@
     let best = null;
     let bestD = Infinity;
     for (const f of foes) {
-      if (f.hp <= 0 || (skip && skip.includes(f.key))) continue;
+      if (f.hp <= 0 || f.ghost || (skip && skip.includes(f.key))) continue;
       const d = Math.hypot(f.x - p.x, f.y - p.y) - f.r;
       if (d < range && d < bestD) { best = f; bestD = d; }
     }
@@ -406,57 +763,72 @@
   function fire(run, i, s, events) {
     const w = run.weapons[i];
     const base = WEAPONS[w.id];
+    const far = run.deep ? RIFT.reach : 1;
     const h = run.hero;
     const dmg = damage(w, s);
     const look = w.id;
+    const runes = runesOf(w);
     if (base.kind === 'orbit') {
       const list = orbs(run, i, s);
-      for (const f of [...run.foes]) if (list.some((o) => near(f, o, f.r + 8))) hurtFoe(run, f, dmg, s, events, { look });
+      for (const f of [...run.foes]) if (list.some((o) => near(f, o, f.r + 8))) hurtFoe(run, f, dmg, s, events, { look, runes });
       return true;
     }
     if (base.kind === 'turret' || base.kind === 'mine') {
       if (!run.foes.length) return false;
-      if (base.kind === 'turret') run.turrets.push({ x: h.x, y: h.y, life: base.life, cd: 0.3, dmg, range: base.range });
-      else run.mines.push({ x: h.x, y: h.y, life: base.life, arm: 0.35, dmg, blast: base.blast });
+      if (base.kind === 'turret') run.turrets.push({ x: h.x, y: h.y, life: base.life * (s.duos.fortaleza ? 2 : 1), cd: 0.3, dmg, runes, range: base.range * far });
+      else run.mines.push({ x: h.x, y: h.y, life: base.life, arm: 0.35, dmg, runes, blast: base.blast });
       events.push({ t: 'turret', x: h.x, y: h.y });
       return true;
     }
     if (base.kind === 'strike') {
-      const near170 = run.foes.filter((f) => f.hp > 0 && near(f, h, base.range + f.r));
-      if (!near170.length) return false;
-      const f = pick(run, near170);
-      events.push({ t: 'strike', x: f.x, y: f.y });
-      explode(run, f.x, f.y, base.blast * s.reach, dmg, s, events, look);
+      for (let k = 0; k < (s.duos.carga ? 2 : 1); k++) {
+        const list = run.foes.filter((f) => f.hp > 0 && !f.ghost && near(f, h, base.range * far + f.r));
+        if (!list.length) return k > 0;
+        const f = base.leap ? list.reduce((a, b) => (b.hp > a.hp ? b : a)) : pick(run, list);
+        events.push({ t: base.leap ? 'stomp' : 'strike', x: f.x, y: f.y });
+        explode(run, f.x, f.y, base.blast * s.reach, dmg, s, events, look, runes);
+      }
       return true;
     }
-    const foe = closest(run.foes, h, base.range);
+    const foe = closest(run.foes, h, base.range * far);
     if (!foe) return false;
     const from = hold(run, i);
     const angle = Math.atan2(foe.y - h.y, foe.x - h.x);
-    if (base.kind === 'shot') {
+    if (base.kind === 'rays') {
+      const n = base.rays * (w.id === 'alfil' && s.duos.gambito ? 2 : 1);
+      const life = (base.range * (w.id === 'torre' && s.duos.enroque ? 1.5 : 1)) / base.speed;
+      const blast = w.id === 'reina' && s.duos.nuclear ? 20 * s.reach : 0;
+      for (let k = 0; k < n; k++) {
+        const a = base.turn + (k / n) * Math.PI * 2;
+        run.shots.push({ x: h.x, y: h.y, vx: Math.cos(a) * base.speed, vy: Math.sin(a) * base.speed, life, full: life, dmg, look, runes, hit: [], pierce: blast ? 1 : 99, slow: 0, burn: 0, blast, pull: 0, home: 0, back: false, r: 7 });
+      }
+      events.push({ t: 'shot', id: w.id, i, x: from.x, y: from.y, a: 0 });
+    } else if (base.kind === 'shot') {
       const aim = Math.atan2(foe.y - from.y, foe.x - from.x);
-      const count = (base.count || 1) + (w.id === 'misil' && s.duos.bombardeo ? 1 : 0);
+      const count = (base.rand ? base.rand[0] + Math.floor(rnd(run) * (base.rand[1] - base.rand[0] + 1)) : base.count || 1) + (w.id === 'misil' && s.duos.bombardeo ? 1 : 0) + (w.id === 'cubitos' && s.duos.granizada ? 3 : 0);
+      const face = base.dice ? Math.max(s.duos.casino ? 4 : 1, 1 + Math.floor(rnd(run) * 6)) : 0;
       for (let k = 0; k < count; k++) {
         const a = aim + (count > 1 ? (k / (count - 1) - 0.5) * base.spread : 0) + (base.jitter ? between(run, -base.jitter, base.jitter) : 0);
         const speed = base.speed || 260;
         const life = base.life || (base.range + 30) / speed;
         run.shots.push({
-          x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, full: life, dmg, look, hit: [], pierce: base.pierce || 0, slow: base.slow || 0, burn: base.burn || 0,
+          x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, full: life, dmg: dmg * (face || 1), look, runes, face, gold: base.gold || 0, bounce: base.bounce ? base.bounce + (s.duos.pinball ? 5 : 0) : 0, hit: [], pierce: base.pierce || 0, slow: base.slow || 0, burn: base.burn || 0,
           blast: (base.blast || 0) * s.reach * (s.duos.bombardeo ? 1.3 : 1), pull: (base.pull || 0) * s.reach, home: base.home || 0, back: !!base.back, r: base.back ? 9 : base.jitter ? 10 : 4,
         });
       }
       events.push({ t: 'shot', id: w.id, i, x: from.x, y: from.y, a: aim });
     } else if (base.kind === 'area') {
-      const r = base.range * s.reach * (s.duos.tormenta ? 1.3 : 1);
-      for (const f of [...run.foes]) if (near(f, h, r + f.r)) hurtFoe(run, f, dmg, s, events, { look, burn: s.duos.tormenta ? 0.2 : 0 });
+      const r = base.range * far * s.reach * (s.duos.tormenta ? 1.3 : 1);
+      for (const f of [...run.foes]) if (near(f, h, r + f.r)) hurtFoe(run, f, dmg, s, events, { look, runes, burn: s.duos.tormenta ? 0.2 : 0 });
+      if (s.duos.granizada) for (const f of run.foes) if (near(f, h, r + f.r)) f.slow = Math.max(f.slow, 1);
       events.push({ t: 'area', x: h.x, y: h.y, r, hot: s.duos.tormenta });
     } else if (base.kind === 'whip') {
-      const reach = Math.min(base.range * s.reach, Math.hypot(foe.x - h.x, foe.y - h.y));
+      const reach = Math.min(base.range * far * s.reach, Math.hypot(foe.x - h.x, foe.y - h.y));
       const p = { x: h.x + Math.cos(angle) * reach, y: h.y + Math.sin(angle) * reach };
       for (const f of [...run.foes]) {
         if (!near(f, p, base.radius * s.reach + f.r)) continue;
         if (!FOES[f.id].boss) { f.x += Math.cos(angle) * base.push; f.y += Math.sin(angle) * base.push; }
-        hurtFoe(run, f, dmg, s, events, { look });
+        hurtFoe(run, f, dmg, s, events, { look, runes });
       }
       events.push({ t: 'whip', x: from.x, y: from.y, tx: p.x, ty: p.y });
     } else if (base.kind === 'chain') {
@@ -467,7 +839,7 @@
       while (f && done.length < jumps) {
         done.push(f.key);
         points.push({ x: f.x, y: f.y });
-        hurtFoe(run, f, dmg * (s.duos.superconductor && f.slow > 0 ? 2 : 1), s, events, { look });
+        hurtFoe(run, f, dmg * (s.duos.superconductor && f.slow > 0 ? 2 : 1), s, events, { look, runes });
         f = closest(run.foes, f, 75, done);
       }
       events.push({ t: 'chain', points });
@@ -496,8 +868,9 @@
       p.vx = (dx / d) * 240;
       p.vy = (dy / d) * 240;
     }
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    const k = run.deep ? RIFT.reach : 1;
+    p.x += p.vx * dt * k;
+    p.y += p.vy * dt * k;
     p.life -= dt;
     if (p.pull) {
       p.beat = (p.beat || 0) - dt;
@@ -507,18 +880,28 @@
         const d = Math.hypot(p.x - f.x, p.y - f.y) || 1;
         if (d > p.pull + f.r || f.hp <= 0) continue;
         if (!FOES[f.id].boss && d > 6) { f.x += ((p.x - f.x) / d) * 78 * dt; f.y += ((p.y - f.y) / d) * 78 * dt; }
-        if (bite) hurtFoe(run, f, p.dmg, s, events, { look: p.look });
+        if (bite) hurtFoe(run, f, p.dmg, s, events, { look: p.look, runes: p.runes });
       }
-      if (p.life <= 0 && s.duos.implosion) explode(run, p.x, p.y, p.pull, p.dmg * 5, s, events, 'agujero');
+      if (p.life <= 0 && s.duos.implosion) explode(run, p.x, p.y, p.pull, p.dmg * 5, s, events, 'agujero', p.runes);
       return;
     }
     for (const f of [...run.foes]) {
-      if (f.hp <= 0 || p.life <= 0 || !near(f, p, f.r + p.r) || p.hit.includes(f.key)) continue;
+      if (f.hp <= 0 || f.ghost || p.life <= 0 || !near(f, p, f.r + p.r) || p.hit.includes(f.key)) continue;
       p.hit.push(f.key);
       if (p.slow) f.slow = p.slow;
       if (s.level.impacto > 1 && !FOES[f.id].boss) { const v = Math.hypot(p.vx, p.vy) || 1; f.x += (p.vx / v) * 9; f.y += (p.vy / v) * 9; }
-      if (p.blast) explode(run, p.x, p.y, p.blast, p.dmg, s, events, p.look);
-      else hurtFoe(run, f, p.dmg, s, events, { look: p.look, burn: p.burn });
+      if (p.blast) explode(run, p.x, p.y, p.blast, p.dmg, s, events, p.look, p.runes);
+      else hurtFoe(run, f, p.dmg, s, events, { look: p.look, burn: p.burn, gold: p.gold, runes: p.runes });
+      if (p.bounce > 0) { // salta al siguiente que no haya tocado
+        const other = closest(run.foes, p, 120, p.hit);
+        p.bounce -= 1;
+        if (s.duos.pinball) p.dmg *= 1.15;
+        if (!other) { p.life = 0; break; }
+        const a = Math.atan2(other.y - p.y, other.x - p.x);
+        const v = Math.hypot(p.vx, p.vy);
+        Object.assign(p, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, full: 0.7 });
+        break;
+      }
       if (p.hit.length > p.pierce) p.life = 0;
     }
   }
@@ -527,6 +910,7 @@
     run.darts.push({ x: foe.x, y: foe.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 3.2, dmg });
   }
 
+  const LEAP = 1; // segundos que un Caballo negro pasa en el aire
   function moveFoe(run, f, s, dt, events) {
     const base = FOES[f.id];
     const h = run.hero;
@@ -536,7 +920,8 @@
     f.cd -= dt;
     f.bite -= dt;
     f.slow = Math.max(0, f.slow - dt);
-    let speed = base.speed * (f.child ? 1.25 : 1) * (1 + run.wave * 0.012) * (f.slow > 0 ? (base.boss ? 0.8 : 0.5) : 1) * (f.elite ? ELITES[f.elite].speed : 1);
+    if (run.deep && d > 640 && !base.boss) { const p = spotNear(run, 320, 460, f.r); if (p) { [f.x, f.y] = [p.x, p.y]; f.air = 0; return; } } // nadie se queda atrás
+    let speed = base.speed * (run.deep ? RIFT.foe : 1) * (f.child ? 1.25 : 1) * (1 + run.wave * 0.012) * (f.slow > 0 ? (base.boss ? 0.8 : 0.5) : 1) * (f.elite ? ELITES[f.elite].speed : 1);
     if (f.burn > 0) {
       f.burn -= dt;
       f.tick -= dt;
@@ -547,6 +932,31 @@
     if (base.move === 'shoot') {
       if (d < 95) { mx = -mx; my = -my; } else if (d < 135) { [mx, my] = [-my * f.side, mx * f.side]; }
       if (f.cd <= 0 && d < 200) { dart(run, f, Math.atan2(dy, dx), 95, base.dmg); f.cd = 2.4; }
+    }
+    if (base.move === 'ghost' && f.cd <= 0) { f.ghost = !f.ghost; f.cd = f.ghost ? 1.4 : 2.4; }
+    if (base.move === 'heal') {
+      if (d < 120) { mx = -mx; my = -my; } else if (d < 170) { [mx, my] = [-my * f.side, mx * f.side]; }
+      if (f.cd <= 0) {
+        f.cd = 2.6;
+        for (const o of run.foes) if (o !== f && o.hp > 0 && near(o, f, 95)) o.hp = Math.min(o.max, o.hp + Math.round(o.max * (FOES[o.id].boss ? 0.02 : 0.15)));
+        events.push({ t: 'mend', x: f.x, y: f.y, r: 95 });
+      }
+    }
+    if (base.move === 'leap') {
+      if (f.air > 0) { // en el aire: cae justo donde estabas al saltar
+        const k = Math.min(1, dt / f.air);
+        f.x += (f.tx - f.x) * k;
+        f.y += (f.ty - f.y) * k;
+        f.air -= dt;
+        if (f.air <= 0) {
+          collide(run.map, f, f.r);
+          events.push({ t: 'slam', x: f.x, y: f.y, r: 30 });
+          if (near(f, h, 30) && !aloft(h)) hurtHero(run, base.dmg, s, events);
+          f.bite = 0.5;
+        }
+        return;
+      }
+      if (f.cd <= 0 && d < 190) { f.air = LEAP; f.tx = h.x; f.ty = h.y; f.cd = 2.8; return; }
     }
     if (base.move === 'charge' || base.move === 'boss') {
       if (f.rush > 0) { // embestida en marcha: primero avisa, después corre
@@ -561,19 +971,23 @@
           for (let i = 0; i < count; i++) dart(run, f, (i / count) * Math.PI * 2 + rnd(run), 85, base.dmg * 0.7);
           events.push({ t: 'ring', x: f.x, y: f.y });
         } else if (move === 2) {
-          for (let i = 0; i < (angry ? 5 : 3); i++) { const p = spotNear(run, 120, 190, 8); if (p) spawn(run, 'bug', p); }
+          for (let i = 0; i < (angry ? 5 : 3); i++) { const p = spotNear(run, 120, 190, 8); if (p) spawn(run, base.calls || 'bug', p); }
         } else { f.rush = 1.3; [f.dx, f.dy] = [dx / d, dy / d]; }
         f.cd = base.boss ? (angry ? 1.5 : 2.2) : 3.2;
       }
     }
     f.x += mx * speed * dt;
     f.y += my * speed * dt;
-    if (collide(run.map, f, f.r) && f.rush <= 0) { // rodea el bloque en vez de quedarse pegado
+    if (base.move === 'ghost' || (run.deep && h.roof)) { // los fantasmas atraviesan los bloques; si te subes a un techo, la horda trepa
+      f.x = clamp(f.x, f.r, run.map.w - f.r);
+      f.y = clamp(f.y, f.r, run.map.h - f.r);
+    } else if (collide(run.map, f, f.r) && f.rush <= 0) { // rodea el bloque en vez de quedarse pegado
       f.x += -my * f.side * speed * dt;
       f.y += mx * f.side * speed * dt;
       if (rnd(run) < dt * 0.4) f.side *= -1;
     }
-    if (f.bite <= 0 && near(f, h, f.r + 7)) {
+    if (f.bite <= 0 && !f.ghost && !aloft(h, f.r + 12) && near(f, h, f.r + 7)) {
+      if (s.thorns && h.safe <= 0) hurtFoe(run, f, base.dmg * toughness(run.wave) ** 0.5 * s.thorns, s, events, { sub: true, look: 'cable' });
       hurtHero(run, base.dmg, s, events);
       f.bite = 0.8;
     }
@@ -581,31 +995,55 @@
 
   function step(run, input, dt) {
     const events = [];
+    if (run.phase === 'chess') { // la pelea se congela mientras piensas
+      run.chess.time -= dt;
+      if (run.chess.time <= 0) loseDuel(run, events);
+      return events;
+    }
     if (run.phase !== 'wave') return events;
     const s = stats(run);
     const h = run.hero;
     run.clock += dt;
     h.max = s.max;
     h.safe = Math.max(0, h.safe - dt);
+    h.ward = Math.max(0, (h.ward || 0) - dt);
+    if (s.regen) heal(run, s.regen * dt);
+    if (run.riftAt && run.clock >= run.riftAt) {
+      openRift(run, events);
+      return events;
+    }
+    if (run.chessAt?.length && run.clock >= run.chessAt[0]) {
+      run.chessAt.shift();
+      openDuel(run, s, events);
+      return events;
+    }
 
     const len = Math.hypot(input.x, input.y);
     h.moving = len > 0.1;
     if (h.moving) {
-      h.x += (input.x / Math.max(1, len)) * s.speed * dt;
-      h.y += (input.y / Math.max(1, len)) * s.speed * dt;
+      if (!run.deep) {
+        h.x += (input.x / Math.max(1, len)) * s.speed * dt;
+        h.y += (input.y / Math.max(1, len)) * s.speed * dt;
+        collide(run.map, h, 7);
+      }
       if (Math.abs(input.x) > 0.1) h.dir = input.x < 0 ? -1 : 1;
-      collide(run.map, h, 7);
+    }
+
+    if (run.deep) {
+      moveDeep(run, input, s, dt, events);
+      useGear(run, input, s, dt, events);
+      useAltars(run, dt, events);
     }
 
     // Llegada de enemigos
     const boss = isBossWave(run.wave);
     run.spawnIn -= dt;
-    if (run.spawnIn <= 0 && run.foes.length < 120) {
+    if (run.spawnIn <= 0 && run.foes.length < (run.deep ? 150 : 120)) {
       const kinds = Object.entries(FOES).filter(([, f]) => f.from && f.from <= run.wave).map(([id, f]) => [id, f.weight]);
-      const count = boss ? lapOf(run.wave) : 1 + Math.floor(run.wave / 3) + Math.floor(rnd(run) * 2);
-      const eliteOdds = clamp((run.wave - 5) * 0.022, 0, 0.4);
+      const count = Math.round((boss ? lapOf(run.wave) : 1 + Math.floor((run.wave + 1) / 3) + Math.floor(rnd(run) * 2)) * (run.deep ? RIFT.crowd : 1));
+      const eliteOdds = clamp((run.wave - 3) * 0.022, 0, 0.4);
       for (let i = 0; i < count; i++) {
-        const p = spotNear(run, 215, 290, 10);
+        const p = run.deep ? spotNear(run, 300, 460, 10) : spotNear(run, 215, 290, 10);
         if (!p) continue;
         const foe = spawn(run, weighted(run, kinds), p);
         if (rnd(run) < eliteOdds) {
@@ -618,8 +1056,10 @@
     }
 
     run.weapons.forEach((w, i) => {
-      w.cd -= dt * s.haste;
-      if (w.cd <= 0) w.cd = fire(run, i, s, events) ? WEAPONS[w.id].cd : 0.05;
+      w.cd -= dt * tempo(w, s);
+      if (w.cd > 0) return;
+      const echo = 0.2 * rune(runesOf(w), 'eco', s) + s.echo;
+      w.cd = !fire(run, i, s, events) ? 0.05 : echo && rnd(run) < echo ? Math.min(0.12, WEAPONS[w.id].cd) : WEAPONS[w.id].cd;
     });
     for (const t of run.turrets) {
       t.life -= dt;
@@ -629,9 +1069,9 @@
       if (!foe) continue;
       const a = Math.atan2(foe.y - t.y, foe.x - t.x);
       const beam = s.duos.centinela;
-      run.shots.push({ x: t.x, y: t.y - 6, vx: Math.cos(a) * (beam ? 420 : 260), vy: Math.sin(a) * (beam ? 420 : 260), life: 0.7, full: 0.7, dmg: t.dmg, look: beam ? 'laser' : 'torreta', pierce: beam ? 99 : 0, blast: 0, slow: 0, burn: 0, pull: 0, r: 4, hit: [] });
+      run.shots.push({ x: t.x, y: t.y - 6, vx: Math.cos(a) * (beam ? 420 : 260), vy: Math.sin(a) * (beam ? 420 : 260), life: 0.7, full: 0.7, dmg: t.dmg, runes: t.runes, look: beam ? 'laser' : 'torreta', pierce: beam ? 99 : 0, blast: 0, slow: 0, burn: 0, pull: 0, r: 4, hit: [] });
       t.a = a;
-      t.cd = 0.6;
+      t.cd = s.duos.fortaleza ? 0.38 : 0.6;
     }
     run.turrets = run.turrets.filter((t) => t.life > 0);
     for (const m of run.mines) {
@@ -639,7 +1079,7 @@
       m.arm -= dt;
       if (m.arm > 0 || !run.foes.some((f) => f.hp > 0 && near(f, m, f.r + 10))) continue;
       m.life = 0;
-      explode(run, m.x, m.y, m.blast * s.reach * (s.duos.bombardeo ? 1.3 : 1), m.dmg, s, events, 'mina');
+      explode(run, m.x, m.y, m.blast * s.reach * (s.duos.bombardeo ? 1.3 : 1), m.dmg, s, events, 'mina', m.runes);
     }
     run.mines = run.mines.filter((m) => m.life > 0);
 
@@ -668,8 +1108,8 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
-      if (inBlock(run.map, p.x, p.y)) p.life = 0; // los bloques sirven para cubrirse
-      else if (near(p, h, 8)) { hurtHero(run, p.dmg, s, events); p.life = 0; }
+      if (!(run.deep && h.roof) && inBlock(run.map, p.x, p.y)) p.life = 0; // los bloques sirven para cubrirse
+      else if (near(p, h, 8) && !aloft(h)) { hurtHero(run, p.dmg, s, events); p.life = 0; }
     }
     run.darts = run.darts.filter((p) => p.life > 0);
     run.foes = run.foes.filter((f) => f.hp > 0);
@@ -712,10 +1152,39 @@
     const broken = run.jokers.filter((j) => j.id === 'cristal' && rnd(run) < 1 / 6);
     run.jokers = run.jokers.filter((j) => !broken.includes(j));
     run.report = { bonus, interest, broken: broken.length };
+    if (run.deep) { // se vuelve al mapa de siempre
+      Object.assign(run, { map: run.home, home: null, deep: false, altars: [], drops: [], gear: { gun: null, time: {} } });
+      Object.assign(run.hero, { roof: false, jet: false });
+      Object.assign(run.hero, { x: run.map.w / 2, y: run.map.h / 2, z: 0, vz: 0 });
+    }
     run.phase = 'shop';
+    tell(run, 'onWave');
     run.rerolls = 0;
+    run.gifts = gifts(run);
     stock(run);
     events.push({ t: 'shop' });
+  }
+
+  // Tres mejoras distintas. Después de un jefe, ninguna es común.
+  function gifts(run) {
+    const list = [];
+    const odds = Object.entries(UPGRADE_ODDS).filter(([r]) => !isBossWave(run.wave) || r !== 'comun');
+    while (list.length < 3) {
+      const free = Object.keys(UPGRADES).filter((id) => !list.includes(id) && (run.ups?.[id] || 0) < UPGRADES[id].max);
+      if (!free.length) break;
+      const rarity = weighted(run, odds);
+      const same = free.filter((id) => UPGRADES[id].rarity === rarity);
+      list.push(pick(run, same.length ? same : free));
+    }
+    return list;
+  }
+
+  function choose(run, i) {
+    const id = run.phase === 'shop' && run.gifts?.[i];
+    if (!id) return { error: 'Esa mejora ya no está.' };
+    run.ups = { ...run.ups, [id]: (run.ups?.[id] || 0) + 1 };
+    run.gifts = null;
+    return { id };
   }
 
   // ---------- Tienda ----------
@@ -723,9 +1192,11 @@
     const offers = [];
     const taken = run.jokers.map((j) => j.id);
     for (let i = 0; i < 2; i++) {
-      // A veces ofrece un arma que ya tienes, para poder fusionar.
-      const own = run.weapons.length && rnd(run) < 0.3;
-      const card = newWeapon(run, own ? pick(run, run.weapons).id : pick(run, Object.keys(WEAPONS)));
+      // A veces ofrece un arma que ya tienes, para poder fusionar, o una que combine con ella.
+      const mine = run.weapons.length ? pick(run, run.weapons).id : null;
+      const luck = rnd(run);
+      const kin = Object.keys(WEAPONS).filter((id) => mine && id !== mine && (WEAPONS[id].tags.some((t) => WEAPONS[mine].tags.includes(t)) || Object.values(DUOS).some((d) => d.pair.includes(id) && d.pair.includes(mine))));
+      const card = newWeapon(run, mine && luck < 0.3 ? mine : mine && luck < 0.65 ? pick(run, kin) : pick(run, Object.keys(WEAPONS)));
       if (run.wave >= 5 && rnd(run) < 0.12 + run.wave * 0.02) card.tier = 2;
       offers.push({ type: 'weapon', card, price: Math.round(WEAPONS[card.id].price * (card.tier === 2 ? 1.8 : 1) + run.wave * 0.4) });
     }
@@ -737,8 +1208,10 @@
       taken.push(id);
       offers.push({ type: 'joker', id, price: JOKERS[id].price + Math.floor(run.wave * 0.4) });
     }
-    const id = pick(run, Object.keys(TWEAKS));
-    offers.push({ type: 'tweak', id, price: TWEAKS[id].price });
+    // Runa o retoque. Después de un jefe siempre hay una runa.
+    if (rnd(run) < 0.6 || (isBossWave(run.wave) && !run.rerolls)) { const id = pick(run, Object.keys(RUNES)); offers.push({ type: 'rune', id, price: RUNES[id].price + Math.floor(run.wave * 0.4) }); } else { const id = pick(run, Object.keys(TWEAKS)); offers.push({ type: 'tweak', id, price: TWEAKS[id].price }); }
+    const { off } = stats(run);
+    for (const o of offers) o.price = Math.max(1, Math.round(o.price * (1 - off)));
     run.offers = offers;
   }
 
@@ -753,6 +1226,16 @@
     return null;
   }
 
+  // ¿La oferta se pone sobre un arma? ¿Y se puede poner en esta?
+  const needsTarget = (o) => o.type === 'rune' || (o.type === 'tweak' && !!TWEAKS[o.id].target);
+  function targetError(run, o, w) {
+    if (o.type !== 'rune') return tweakError(run, o.id, w);
+    if (!w) return 'Elige un arma.';
+    return runesOf(w).includes(o.id) ? 'Esa arma ya tiene ese sello.' : null;
+  }
+  // Graba la runa; si no queda espacio, borra la más antigua.
+  const engrave = (w, id) => { w.runes = [...runesOf(w).filter((r) => r !== id), id].slice(-sockets(w)); };
+
   function buy(run, index, target) {
     const o = run.offers[index];
     if (!o || (run.phase !== 'shop' && run.phase !== 'pick')) return { error: 'Eso ya no está.' };
@@ -761,13 +1244,14 @@
       if (run.weapons.length >= SLOTS) return { error: 'Llevas 6 armas. Vende o fusiona una.' };
       run.weapons.push(o.card);
     } else if (o.type === 'joker') {
-      if (run.jokers.length >= MAX_JOKERS) return { error: 'Llevas 5 comodines. Vende uno.' };
+      if (run.jokers.length >= jokerSlots(run)) return { error: `Llevas ${jokerSlots(run)} comodines. Vende uno.` };
       run.jokers.push({ id: o.id, n: 0, price: o.price });
     } else {
       const w = run.weapons[target];
-      const error = tweakError(run, o.id, w);
+      const error = targetError(run, o, w);
       if (error) return { error };
-      if (o.id === 'sube') w.rank += 1;
+      if (o.type === 'rune') engrave(w, o.id);
+      else if (o.id === 'sube') w.rank += 1;
       else if (o.id === 'baja') w.rank -= 1;
       else if (o.id === 'ensayo') { const id = hand(run.weapons); run.levels[id] = (run.levels[id] || 0) + 1; } else w.suit = o.id;
     }
@@ -797,6 +1281,8 @@
     const other = partner(run, i);
     if (other < 0) return { error: 'Necesitas otra igual y del mismo nivel.' };
     run.weapons[i].tier += 1;
+    const own = runesOf(run.weapons[i]);
+    for (const id of [...runesOf(run.weapons[other]), ...own]) engrave(run.weapons[i], id); // las suyas quedan primero en la fila para conservarse
     run.weapons.splice(other, 1);
     return {};
   }
@@ -820,6 +1306,7 @@
 
   function next(run) {
     if (run.phase !== 'shop') return { error: 'La oleada ya empezó.' };
+    run.gifts = null;
     startWave(run);
     return {};
   }
@@ -830,7 +1317,7 @@
 
   const api = {
     SLOTS, MAX_JOKERS, RANKS, SUITS, FAMILIES, DUOS, ELITES, WEAPONS, HANDS, JOKERS, TWEAKS, FOES, MAPS,
-    create, step, stats, hand, damage, weaponChips, buy, sell, sellPrice, fuse, partner, moveJoker, reroll, rerollPrice, tweakError, next, inBlock, isBossWave, mapOf, lapOf, cleared, score, startWave, synergies, hold, orbs, closest,
+    create, step, stats, hand, damage, weaponChips, buy, sell, sellPrice, fuse, partner, moveJoker, reroll, rerollPrice, tweakError, next, inBlock, isBossWave, mapOf, lapOf, cleared, score, startWave, ground, surface, HOP, GEAR, RIFT, ALTAR, RUNES, RESONANCE, UPGRADES, sockets, runesOf, tempo, jokerSlots, choose, needsTarget, targetError, chessMove, SLIP, MATE_MULT, LEAP, synergies, hold, orbs, closest,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.Arena = api;

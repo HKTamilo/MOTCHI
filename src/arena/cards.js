@@ -38,6 +38,7 @@
       el('strong', { textContent: base.name + ROMAN[w.tier] }),
       full && tags(base.tags, s),
       full && el('span', { className: 'text', textContent: base.text }),
+      !full && A.runesOf(w).length ? el('span', { className: 'pips' }, ...A.runesOf(w).map((id) => Sprites.icon(`runa-${id}`, 1))) : null,
       full && el('span', { className: 'meta', textContent: `${Math.round(A.weaponChips(w))} de daño cada ${num(base.cd)} s` }),
     ];
   }
@@ -52,12 +53,13 @@
     ];
   }
 
-  const grown = { contador: (n) => Math.floor(n / 6) * 0.01, racha: (n) => Math.min(2, n * 0.02), explorador: (n) => n * 0.12, reciclador: (n) => n * 0.3 };
+  const grown = { contador: (n) => Math.floor(n / 6) * 0.01, racha: (n) => Math.min(2, n * 0.02), explorador: (n) => n * 0.12, reciclador: (n) => n * 0.3, maestro: (n) => n * 0.3, peon: (n) => n * 0.08 };
   const growth = (j) => (grown[j.id] ? `+${num(grown[j.id](j.n))} multi acumulado` : '');
 
   function offerFace(o, s) {
     if (o.type === 'weapon') return weaponFace(o.card, s, true);
     if (o.type === 'joker') return jokerFace(o.id, 0, true);
+    if (o.type === 'rune') return [el('span', { className: 'rarity', textContent: 'Para un arma' }), el('span', { className: 'art' }, Sprites.icon(`runa-${o.id}`, 3)), el('strong', { textContent: A.RUNES[o.id].name }), el('span', { className: 'text', textContent: A.RUNES[o.id].text })];
     const t = A.TWEAKS[o.id];
     const art = Jokers.has(o.id) ? o.id : `tinta-${o.id}`;
     return [el('span', { className: 'rarity', textContent: 'Retoque' }), el('span', { className: 'art' }, Sprites.icon(art, 3)), el('strong', { textContent: t.name }), el('span', { className: 'text', textContent: t.text })];
@@ -89,7 +91,7 @@
       className: `card small joker ${A.JOKERS[j.id].rarity}`, 'aria-pressed': ui.sel?.kind === 'joker' && ui.sel.i === i, title: A.JOKERS[j.id].text, onclick: () => on.select('joker', i),
     }, ...jokerFace(j.id, j.n, false)));
     const weapons = run.weapons.map((w, i) => {
-      const bad = aiming && A.tweakError(run, aiming.id, w);
+      const bad = aiming && A.targetError(run, aiming, w);
       return el('button', {
         className: `card small weapon${aiming ? (bad ? ' off' : ' target') : ''}`, 'aria-pressed': ui.sel?.kind === 'weapon' && ui.sel.i === i, title: A.WEAPONS[w.id].text,
         onclick: () => (aiming ? on.target(i) : on.select('weapon', i)),
@@ -100,7 +102,7 @@
     let detail = el('p', { textContent: ui.msg || 'Toca una carta tuya para venderla, moverla o fusionarla.' });
     let actions = [];
     if (aiming) {
-      detail = el('p', { textContent: ui.msg || `${A.TWEAKS[aiming.id].name}: elige a qué arma se lo pones.` });
+      detail = el('p', { textContent: ui.msg || (aiming.type === 'rune' ? `${A.RUNES[aiming.id].name}: elige en qué arma grabarlo. Cabe uno por arma, o dos desde el nivel III. Si no hay espacio, reemplaza al más antiguo.` : `${A.TWEAKS[aiming.id].name}: elige a qué arma se lo pones.`) });
       actions = [el('button', { textContent: 'Cancelar', onclick: () => on.cancel() })];
     } else if (ui.sel?.kind === 'family') {
       const f = A.FAMILIES[ui.sel.i];
@@ -117,7 +119,7 @@
         actions = [el('button', { textContent: '◀', 'aria-label': 'Mover a la izquierda', disabled: i === 0, onclick: () => on.move(i, -1) }), el('button', { textContent: '▶', 'aria-label': 'Mover a la derecha', disabled: i === run.jokers.length - 1, onclick: () => on.move(i, 1) }), sell];
       } else {
         const w = run.weapons[i];
-        detail = el('p', { textContent: ui.msg || `${A.WEAPONS[w.id].text}. ${Math.round(A.damage(w, s))} de daño por golpe con tu multi.` });
+        detail = el('p', { textContent: ui.msg || `${A.WEAPONS[w.id].text}. ${Math.round(A.damage(w, s))} de daño por golpe con tu multi.${A.runesOf(w).map((id) => ` ${A.RUNES[id].name}: ${A.RUNES[id].text.toLowerCase()}${s.resonance[id] ? ', y resuena al doble' : ''}.`).join('')}` });
         actions = [A.partner(run, i) >= 0 ? el('button', { textContent: 'Fusionar', onclick: () => on.fuse(i) }) : null, sell];
       }
     }
@@ -133,10 +135,25 @@
       el('section', { className: 'offers', 'aria-label': 'Tienda' }, ...offers),
       synergyRow(s, ui, on),
       el('section', { className: 'mine' },
-        el('div', { className: 'group' }, el('h2', { textContent: `Comodines ${run.jokers.length} de ${A.MAX_JOKERS}` }), el('div', { className: 'row' }, ...jokers, ...empty(A.MAX_JOKERS - run.jokers.length))),
+        el('div', { className: 'group' }, el('h2', { textContent: `Comodines ${run.jokers.length} de ${A.jokerSlots(run)}` }), el('div', { className: 'row' }, ...jokers, ...empty(A.jokerSlots(run) - run.jokers.length))),
         el('div', { className: 'group' }, el('h2', { textContent: `Tu mano ${run.weapons.length} de ${A.SLOTS}` }), el('div', { className: 'row' }, ...weapons, ...empty(A.SLOTS - run.weapons.length)))),
       el('footer', {}, handLine(run, s), detail, ...actions));
   }
+
+  // Al terminar cada oleada: una mejora gratis de tres.
+  function upgrade(run, on) {
+    return el('div', { className: 'pick' }, el('h1', { textContent: `Oleada ${run.wave} superada` }),
+      el('p', { textContent: 'Elige una mejora. Es gratis y te dura toda la partida.' }),
+      el('div', { className: 'offers' }, ...run.gifts.map((id, i) => {
+        const u = A.UPGRADES[id];
+        const have = run.ups?.[id] || 0;
+        return el('button', { className: `card joker ${u.rarity}`, onclick: () => on.choose(i) },
+          el('span', { className: 'rarity', textContent: `Mejora ${{ comun: 'común', raro: 'rara', epico: 'épica' }[u.rarity]}` }), el('span', { className: 'art' }, Sprites.icon(`mejora-${id}`, 4)),
+          el('strong', { textContent: u.name }), el('span', { className: 'text', textContent: u.text }), have ? el('span', { className: 'wakes', textContent: `Ya tienes ${have} de ${u.max}` }) : null);
+      })));
+  }
+  // Las que llevas, para la pausa.
+  const upgrades = (run) => { const list = Object.entries(run.ups || {}); return list.length ? el('div', { className: 'ups' }, ...list.map(([id, n]) => el('span', { title: A.UPGRADES[id].text }, Sprites.icon(`mejora-${id}`, 1), `${A.UPGRADES[id].name}${n > 1 ? ` ×${n}` : ''}`))) : null; };
 
   function hands() {
     return el('table', {}, ...Object.values(A.HANDS).map((h) => el('tr', {}, el('td', { textContent: h.name }), el('td', { textContent: `×${num(h.mult)}` }))));
@@ -149,5 +166,5 @@
   }
 
   const screen = (title, body, ...buttons) => el('div', { className: 'screen' }, el('h1', { textContent: title }), ...body, el('div', { className: 'buttons' }, ...buttons));
-  globalThis.Cards = { el, num, coins, shop, pick, hands, screen, growth };
+  globalThis.Cards = { el, num, coins, shop, pick, upgrade, upgrades, hands, screen, growth };
 })();

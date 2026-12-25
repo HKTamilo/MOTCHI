@@ -11,6 +11,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let pet; // estado de la mascota, para dibujarla
 let run = null;
 let paused = false;
+let look = [0, -1]; // hacia dónde mira la mascota en 3D
+const in3d = () => !!run?.deep && Deep.ok;
+let duel = null; // tablero a la vista
+let hold = 0; // segundos que se queda el tablero mostrando el resultado
+let pending = []; // lo que pasa en la pelea cuando el tablero se va
 let ui = { sel: null, aim: null, msg: '' };
 let view = { scale: 3, w: 400, h: 250, x: 0, y: 0 };
 let fx = [];
@@ -21,6 +26,7 @@ let ground = null;
 let muted = localStorage.getItem('oleadas-mudo') === '1';
 const keys = new Set();
 let mouse = null;
+let recoil = 0; // culatazo del arma que pillaste
 
 // ---------- Sonido ----------
 let audio;
@@ -48,7 +54,9 @@ function beep(from, to, ms, volume = 0.05, type = 'square') {
 function show(node) {
   $('panel').hidden = !node;
   $('panel').replaceChildren(...(node ? [node] : []));
+  $('panel').classList.toggle('over', !!duel && node === duel.node);
   $('hud').hidden = !run || run.phase !== 'wave';
+  Deep.canvas.hidden = !in3d();
 }
 
 function save() {
@@ -69,12 +77,16 @@ function rules() {
       el('li', { textContent: 'Tus armas son cartas. Si forman una jugada de póker, todo tu daño se multiplica.' }),
       el('li', { textContent: 'Cada arma tiene dos familias. Con 2 de la misma ganas un bono, y con 4 uno mayor. Algunas parejas esconden un dúo.' }),
       el('li', { textContent: 'Busca los cofres del mapa: dan monedas y vida.' }),
+      el('li', { textContent: 'Si se abre una grieta, pasas a 3D: gira con el mouse, Q o E, y mantén espacio para saltar cada vez más rápido.' }),
+      el('li', { textContent: 'En 3D, pilla lo que brilla: bazuca y metralleta se disparan con clic o F. Quédate en un altar morado y te graba un sello gratis.' }),
+      el('li', { textContent: 'Graba sellos en tus armas: con 3 armas del mismo sello, su efecto se duplica. Y tras cada oleada eliges una mejora gratis.' }),
+      el('li', { textContent: 'De repente aparece un duelo de ajedrez: tienes entre 10 y 15 segundos para dar jaque mate en una jugada.' }),
       el('li', { textContent: 'No hay oleada final: cada una es más difícil, con un jefe cada 4. Esc pausa, M silencia.' })),
     Cards.hands());
 }
 
 function villainRow() {
-  return el('div', { className: 'villains', 'aria-hidden': 'true' }, ...['popup', 'bug', 'ventana', 'pantallazo', 'kernel', 'virus', 'troyano'].map((id) => {
+  return el('div', { className: 'villains', 'aria-hidden': 'true' }, ...['peon', 'bug', 'fantasma', 'rey', 'pantallazo', 'zip', 'jinete', 'virus'].map((id) => {
     const v = Villains.get(id);
     const cv = el('canvas', { width: v.w, height: v.h, className: 'px' });
     cv.getContext('2d').drawImage(v.img, 0, 0);
@@ -86,11 +98,22 @@ function villainRow() {
 function intro(error) {
   run = null;
   const old = saved();
-  show(page('Oleadas', [villainRow(), error ? el('p', { textContent: error }) : null, rules()].filter(Boolean),
+  const view = page('Oleadas', [villainRow(), error ? el('p', { textContent: error }) : null, rules()].filter(Boolean),
     old && el('button', { className: 'go', textContent: `Seguir en la oleada ${old.wave + 1}`, onclick: () => { run = old; openShop(); } }),
     el('button', { className: old ? '' : 'go', textContent: 'Partida nueva', onclick: begin }),
-    el('button', { textContent: 'Salir', onclick: () => byte.close() })));
+    treeButton(() => intro()),
+    el('button', { textContent: 'Salir', onclick: () => byte.close() }));
+  view.querySelector('.cols').before(view.querySelector('.buttons')); // a la vista, antes de las instrucciones
+  show(view);
 }
+
+// ---------- Telaraña de runas ----------
+function openTree(back) {
+  const send = async (action, payload) => { const r = await byte.act(action, payload); if (!r.error) { pet.runes = { nodes: r.nodes, earned: r.earned }; beep(action === 'rune' ? 360 : 700, action === 'rune' ? 1500 : 240, 380, 0.06); } return r; };
+  show(Tree.create(pet.runes, { unlock: (id) => send('rune', { id }), reset: () => send('resetRunes'), back }));
+}
+const free = () => pet.runes.earned - Web.spent(pet.runes.nodes);
+const treeButton = (back) => { const n = free(); return el('button', { className: n ? 'web-button ready' : 'web-button', onclick: () => openTree(back) }, Sprites.icon('arana', 1), `Telaraña de runas${n ? ` (${n})` : ''}`); };
 
 async function begin() {
   const old = saved();
@@ -100,7 +123,7 @@ async function begin() {
   }
   const { error } = await byte.act('arenaStart');
   if (error) return intro(error);
-  run = A.create({ seed: (Math.random() * 2 ** 31) | 0 });
+  run = A.create({ seed: (Math.random() * 2 ** 31) | 0, web: pet.runes.nodes });
   show(Cards.pick(run, { buy: (i) => { A.buy(run, i); startWave(); } }));
 }
 
@@ -113,11 +136,15 @@ function startWave() {
   keys.clear();
   mouse = null;
   paused = false;
+  duel = null;
+  hold = 0;
+  pending = [];
   show(null);
   drawMiniJokers();
   const lap = A.lapOf(run.wave);
+  if (run.riftAt) setTimeout(() => Deep.warm(Object.keys(A.FOES).filter((id) => A.FOES[id].from <= run?.wave)), 1200);
   if (run.wave % 4 === 1) banner(run.map.name, lap > 1 ? `Vuelta ${lap}: todo es más fuerte` : '');
-  if (run.wave === 6) banner('Corruptos', 'Algunos enemigos brillan: aguantan más y sueltan más monedas');
+  if (run.wave === 5) banner('Corruptos', 'Algunos enemigos brillan: aguantan más y sueltan más monedas');
   if (A.isBossWave(run.wave)) {
     const boss = A.FOES[run.foes.find((f) => A.FOES[f.id].boss).id];
     banner(boss.name, boss.title);
@@ -134,6 +161,8 @@ function openShop() {
 }
 
 function drawShop() {
+  if (run.gifts) fx = fx.filter((e) => e.t !== 'banner'); // el cartel de la pelea no se cuela detrás
+  if (run.gifts) return show(Cards.upgrade(run, { choose(i) { A.choose(run, i); save(); beep(520, 1560, 220, 0.06); drawShop(); } }));
   show(Cards.shop(run, ui, shopActions));
 }
 
@@ -148,7 +177,7 @@ const shopActions = {
   buy(i) {
     const o = run.offers[i];
     ui.sel = null;
-    if (o.type === 'tweak' && A.TWEAKS[o.id].target && run.coins >= o.price) {
+    if (A.needsTarget(o) && run.coins >= o.price) {
       ui.aim = ui.aim === i ? null : i;
       ui.msg = '';
       return drawShop();
@@ -174,15 +203,58 @@ const shopActions = {
   next() { A.next(run); startWave(); },
 };
 
+// La pelea salta a 3D: la cámara parte desde arriba, como siempre, y baja hasta quedar detrás de la mascota.
+function enterRift() {
+  fx = [];
+  stains = [];
+  trails.clear();
+  flashing.clear();
+  mouse = null;
+  ground = null;
+  look = [0, -1];
+  Deep.enter();
+  Deep.canvas.hidden = !in3d();
+  document.body.classList.remove('rift');
+  void document.body.offsetWidth;
+  if (!calm) document.body.classList.add('rift');
+  shake = 0.7;
+  banner('¡La tercera dimensión!', Deep.ok ? 'Pilla las armas y la patineta. Espacio: saltar. Clic o F: disparar. Mouse, Q y E: girar' : run.map.name);
+  beep(60, 900, 900, 0.1, 'sawtooth');
+}
+
+function openDuel() {
+  keys.clear();
+  mouse = null;
+  duel = Duel.create(run.chess, {
+    move(from, to) {
+      const r = A.chessMove(run, from, to);
+      if (r.wrong) beep(160, 90, 220, 0.08, 'sawtooth');
+      if (r.mate) { pending = r.events; hold = 1.1; beep(520, 1560, 420, 0.08); }
+      return r;
+    },
+  });
+  show(duel.node);
+  duel.focus();
+  beep(220, 880, 260, 0.08);
+}
+function closeDuel() {
+  hold = 0;
+  duel = null;
+  show(null);
+  react(pending);
+  pending = [];
+}
+
 function setPaused(value) {
-  if (!run || run.phase !== 'wave' || paused === value) return;
+  if (!run || !['wave', 'chess'].includes(run.phase) || paused === value) return;
   paused = value;
   keys.clear();
   mouse = null;
-  show(paused ? page('Pausa', [rules()],
+  show(paused ? page('Pausa', [Cards.upgrades(run), rules()].filter(Boolean),
     el('button', { className: 'go', textContent: 'Seguir', onclick: () => setPaused(false) }),
     el('button', { textContent: muted ? 'Activar sonido' : 'Silenciar', onclick: (e) => { toggleMute(); e.target.textContent = muted ? 'Activar sonido' : 'Silenciar'; } }),
-    el('button', { textContent: 'Terminar partida', onclick: () => { paused = false; run.phase = 'lost'; finish(true); } })) : null);
+    el('button', { textContent: 'Terminar partida', onclick: () => { paused = false; duel = null; hold = 0; run.phase = 'lost'; finish(true); } })) : duel?.node);
+  if (!paused) duel?.focus();
 }
 
 function toggleMute() {
@@ -192,18 +264,23 @@ function toggleMute() {
 
 async function finish(quit = false) {
   const done = run;
+  const seen = pet.runes.earned;
   localStorage.removeItem(SAVE);
   const s = A.stats(done);
   const prize = await byte.act('arenaEnd', { score: A.score(done), wave: done.wave });
   const best = Math.max(done.wave, Number(localStorage.getItem('oleadas-mejor')) || 0);
   localStorage.setItem('oleadas-mejor', best);
   const title = quit ? 'Partida terminada' : `Caíste en la oleada ${done.wave}`;
-  show(page(title, [
+  if (!prize.error && pet.runes.earned === seen) pet.runes.earned += prize.points; // por si el estado nuevo aún no llega
+  const result = () => show(page(title, [
     el('p', { textContent: `Venciste a ${done.kills} enemigos. Tu mejor golpe hizo ${done.best} de daño, con ${A.HANDS[s.hand].name.toLowerCase()} y ×${num(s.mult)} multi. Tu oleada más alta: ${best}.` }),
-    el('p', { textContent: prize.error || `Ganaste ${prize.chips} monedas para la máquina de mascotas.${prize.record ? ' ¡Nuevo récord!' : ''}` })],
+    el('p', { textContent: prize.error || `Ganaste ${prize.chips} monedas para la máquina de mascotas.${prize.record ? ' ¡Nuevo récord!' : ''}` }),
+    prize.points ? el('p', { textContent: `Y ${prize.points} ${prize.points === 1 ? 'punto' : 'puntos'} para tu telaraña de runas.` }) : null].filter(Boolean),
   el('button', { className: 'go', textContent: 'Otra partida', onclick: begin }),
+  treeButton(() => result()),
   el('button', { textContent: 'Ir a la máquina', onclick: () => byte.open('machine') }),
   el('button', { textContent: 'Salir', onclick: () => byte.close() })));
+  result();
 }
 
 // ---------- Marcadores ----------
@@ -224,6 +301,14 @@ function drawHud() {
   if ($('purse').dataset.n !== String(run.coins)) { $('purse').dataset.n = run.coins; $('purse').replaceChildren(coins(run.coins)); }
   $('boss').hidden = !foe;
   if (foe) { put('boss-name', A.FOES[foe.id].name); $('boss-bar').style.transform = `scaleX(${Math.max(0, foe.hp / foe.max)})`; }
+  const { gun, time } = run.gear || { time: {} };
+  const held = [...(gun ? [[gun.id, gun.ammo, Math.min(1, gun.ammo / A.GEAR[gun.id].ammo)]] : []), ...Object.entries(time).map(([id, t]) => [id, `${Math.ceil(t)} s`, Math.min(1, t / A.GEAR[id].time)])];
+  const ids = held.map((x) => x[0]).join();
+  if ($('gear').dataset.ids !== ids) {
+    $('gear').dataset.ids = ids;
+    $('gear').replaceChildren(...held.map(([id]) => { const box = document.createElement('div'); box.append(Sprites.icon(id, 2), document.createElement('b'), document.createElement('i')); return box; }));
+  }
+  held.forEach(([, text, k], i) => { const box = $('gear').children[i]; if (box.children[1].textContent !== String(text)) box.children[1].textContent = text; box.children[2].style.transform = `scaleX(${k})`; });
   put('hand-name', A.HANDS[s.hand].name);
   put('mult', `×${num(s.mult)}`);
   if (s.mult > lastMult + 0.001) { $('score').classList.remove('bump'); void $('score').offsetWidth; $('score').classList.add('bump'); }
@@ -239,16 +324,31 @@ function drawHud() {
   c.fillStyle = Sprites.LOOK[m.id].ground;
   c.fillRect(ox, oy, m.w * k, m.h * k);
   c.fillStyle = Sprites.LOOK[m.id].edge;
-  for (const b of m.blocks) c.fillRect(ox + b.x * k, oy + b.y * k, b.w * k, b.h * k);
+  for (const b of [...m.blocks, ...(m.low || [])]) c.fillRect(ox + b.x * k, oy + b.y * k, b.w * k, b.h * k);
   for (const f of run.foes) dot('#e5484d', f, A.FOES[f.id].boss ? 6 : 2);
   for (const o of run.chests) dot('#ffd04a', o, 5);
+  for (const o of run.altars || []) dot('#c9a0ff', o, 5);
+  for (const o of run.drops || []) dot('#7dffb0', o, 4);
+  if (in3d()) for (let i = 1; i < 5; i++) dot('#ffffff', { x: h.x + (Math.cos(Deep.cam.yaw) * i * 2.4) / k, y: h.y + (Math.sin(Deep.cam.yaw) * i * 2.4) / k }, 1.5);
   dot('#ffffff', h, 5);
 }
 
 // ---------- Efectos ----------
 function react(events) {
   for (const e of events) {
-    if (e.t === 'hit') {
+    if (e.t === 'chess') openDuel();
+    else if (e.t === 'rift') enterRift();
+    else if (e.t === 'jump') beep(260 + e.hop * 260, 620 + e.hop * 700, 130, 0.04);
+    else if (e.t === 'land') fx.push({ t: 'area', x: e.x, y: e.y, r: 20, age: 0, life: 0.25 });
+    else if (e.t === 'gear') { banner(A.GEAR[e.id].name, A.GEAR[e.id].text); fx.push({ t: 'mate', x: e.x, y: e.y, r: 60, age: 0, life: 0.5 }); beep(440, 1320, 260, 0.06); }
+    else if (e.t === 'ward') { fx.push({ t: 'area', x: e.x, y: e.y, r: 46, age: 0, life: 0.4 }); beep(900, 500, 200, 0.05); }
+    else if (e.t === 'spent') beep(420, 160, 220, 0.04);
+    else if (e.t === 'gun') { recoil = 1; if (e.id === 'bazuca') { shake = Math.max(shake, 0.15); beep(180, 60, 220, 0.07, 'sawtooth'); } else beep(520, 180, 40, 0.025, 'sawtooth'); }
+    else if (e.t === 'boost') { recoil = 1; shake = Math.max(shake, 0.25); beep(120, 900, 420, 0.07, 'sawtooth'); }
+    else if (e.t === 'altar') { banner(A.RUNES[e.id].name, `Grabado en ${A.WEAPONS[e.weapon].name}: ${A.RUNES[e.id].text.toLowerCase()}`); fx.push({ t: 'mate', x: e.x, y: e.y, r: 120, age: 0, life: 0.8 }); beep(400, 1600, 520, 0.07); }
+    else if (e.t === 'revive') { banner('¡Segundo aliento!', 'Vuelves con media vida'); fx.push({ t: 'mend', x: e.x, y: e.y, r: 90, age: 0, life: 0.8 }); beep(300, 1200, 500, 0.08); }
+    else if (e.t === 'unmated') { duel?.finish(e, false); hold = 2; } else if (e.t === 'mate') { fx.push({ ...e, age: 0, life: 0.9 }); shake = 0.5; beep(110, 45, 700, 0.09, 'sawtooth'); banner('¡Jaque mate!', `+${num(A.MATE_MULT)} multi para siempre`); } else if (e.t === 'slam') { fx.push({ ...e, age: 0, life: 0.35 }); beep(120, 50, 160, 0.05, 'sawtooth'); } else if (e.t === 'mend') fx.push({ ...e, age: 0, life: 0.7 });
+    else if (e.t === 'stomp') { fx.push({ ...e, age: 0, life: 0.45 }); beep(260, 70, 150, 0.05); } else if (e.t === 'hit') {
       flashing.set(e.key, 0.08);
       if (fx.length < 110 && e.look) fx.push({ t: 'spark', x: e.x, y: e.y + 8, look: e.look, seed: Math.random() * 6, age: 0, life: 0.22 });
       if (fx.length < 90) fx.push({ t: 'n', x: e.x + (Math.random() - 0.5) * 12, y: e.y, text: String(e.n), crit: e.crit, age: 0, life: 0.6 });
@@ -297,7 +397,13 @@ function drawFoe(f, now) {
   const v = Villains.get(f.id, Math.floor(now / (base.boss ? 380 : 190)) + f.key);
   const k = f.child ? 0.7 : f.elite ? 1.3 : 1;
   const hop = f.rush > 0.75 ? Math.sin(now / 25) * 2 : 0; // tiembla antes de embestir
-  const y = f.y - 3 + Math.round(Math.sin(now / 170 + f.key) * (base.boss ? 2 : 1));
+  if (f.air > 0) { // marca de dónde va a caer
+    ctx.strokeStyle = '#ff3b52'; ctx.lineWidth = 2; ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now / 60);
+    ctx.beginPath(); ctx.ellipse(f.tx, f.ty + 4, 30, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,40,70,.25)'; ctx.beginPath(); ctx.ellipse(f.tx, f.ty + 4, 30 * (1 - f.air / A.LEAP), 16 * (1 - f.air / A.LEAP), 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  const lift = f.air > 0 ? Math.sin(Math.PI * (1 - f.air / A.LEAP)) * 46 : 0;
+  const y = f.y - 3 - lift + Math.round(Math.sin(now / 170 + f.key) * (base.boss ? 2 : 1));
   if (f.id === 'gusano') {
     const t = trails.get(f.key) || [];
     if (!t.length || Math.hypot(t[0].x - f.x, t[0].y - f.y) > 5) { t.unshift({ x: f.x, y: f.y }); t.length = Math.min(t.length, 9); trails.set(f.key, t); }
@@ -310,14 +416,17 @@ function drawFoe(f, now) {
   }
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.fillRect(Math.round(f.x - f.r), Math.round(f.y + (v.h * k) / 2 - 3), f.r * 2, 3);
-  centered(v.img, f.x + hop, y, false, k);
+  if (f.ghost) ctx.globalAlpha = 0.28;
+  const mirror = f.id === 'jinete' && run.hero.x > f.x; // el Caballo negro mira hacia ti
+  centered(v.img, f.x + hop, y, mirror, k);
+  ctx.globalAlpha = 1;
   if (flashing.has(f.key)) { // un jefe recibe golpes sin parar: destello suave para que se vea igual
     ctx.globalAlpha = base.boss ? 0.22 : 0.85;
-    centered(v.flash, f.x + hop, y, false, k);
+    centered(v.flash, f.x + hop, y, mirror, k);
     ctx.globalAlpha = 1;
   } else {
     const pulse = 1 + Math.sin(now / 240 + f.key) * 0.15;
-    for (const [sx, sy, s] of v.spots) { const r = s * 1.5 * k * pulse; glows.push([f.x + hop + (sx - v.w / 2) * k - r, y + (sy - v.h / 2) * k - r, r * 2]); }
+    if (!f.ghost && !mirror) for (const [sx, sy, s] of v.spots) { const r = s * 1.5 * k * pulse; glows.push([f.x + hop + (sx - v.w / 2) * k - r, y + (sy - v.h / 2) * k - r, r * 2]); }
   }
   if (f.burn > 0) { // llamitas
     for (let i = 0; i < 4; i++) { const t = (now / 420 + i * 0.27 + f.key * 0.13) % 1; const q = Math.max(1, Math.round(5 * (1 - t))); ctx.fillStyle = t < 0.35 ? '#ffe27a' : t < 0.7 ? '#ff8a2e' : '#a8321f'; ctx.fillRect(Math.round(f.x + (i - 1.5) * f.r * 0.5 - q / 2), Math.round(y + f.r * 0.3 - t * f.r * 1.8), q, q); }
@@ -350,15 +459,13 @@ const aims = [];
 function drawWeapon(w, i, now) {
   const p = A.hold(run, i);
   const base = A.WEAPONS[w.id];
-  const foe = A.closest(run.foes, run.hero, base.range + 40);
   const free = !['shot', 'whip', 'chain'].includes(base.kind);
-  const want = free ? 0 : foe ? Math.atan2(foe.y - p.y, foe.x - p.x) : run.hero.dir < 0 ? Math.PI : 0;
-  const was = aims[i] ?? want;
-  aims[i] = was + Math.atan2(Math.sin(want - was), Math.cos(want - was)) * 0.3; // gira suave
+  if (free) aims[i] = 0;
   const a = Math.atan2(Math.sin(aims[i]), Math.cos(aims[i]));
   const back = (kick[i] || 0) * 5;
   const y = p.y + Math.sin(now / 260 + i) * 1.2;
   if (w.tier > 1) { ctx.fillStyle = TIER[w.tier]; ctx.globalAlpha = 0.9; ctx.fillRect(Math.round(p.x) - w.tier * 2, Math.round(y) + 10, w.tier * 4 - 1, 1); ctx.globalAlpha = 1; }
+  A.runesOf(w).forEach((id, k) => { ctx.fillStyle = Runes.color(id); ctx.fillRect(Math.round(p.x) - 1 + k * 4 - (A.runesOf(w).length - 1) * 2, Math.round(y) + 9, 3, 3); });
   Arsenal.turned(ctx, Arsenal.get(w.id, Math.floor(now / 110)), p.x - Math.cos(a) * back, y - Math.sin(a) * back, a, 0.64);
 }
 
@@ -376,7 +483,34 @@ function pointer(o, color) {
   ctx.restore();
 }
 
+// Hacia dónde apunta cada arma: gira suave hasta el enemigo que tiene a tiro.
+function aimWeapons(rest) {
+  run.weapons.forEach((w, i) => {
+    const base = A.WEAPONS[w.id];
+    const p = A.hold(run, i);
+    const foe = A.closest(run.foes, run.hero, (base.range + 40) * (run.deep ? A.RIFT.reach : 1));
+    const want = foe ? Math.atan2(foe.y - p.y, foe.x - p.x) : rest;
+    const was = aims[i] ?? want;
+    aims[i] = was + Math.atan2(Math.sin(want - was), Math.cos(want - was)) * 0.3;
+  });
+}
+function draw3d(now) {
+  const h = run.hero;
+  aimWeapons(Math.atan2(look[1], look[0]));
+  Deep.draw({
+    recoil, run, fx, flashing, aims, kick, look, stats: A.stats(run), shake: calm ? 0 : shake,
+    pet: { form: pet.form, skin: Skins.of(pet), frame: Math.floor(now / (h.moving ? 130 : 550)), mood: h.hp < h.max * 0.3 ? 'sad' : 'calm', blink: now % 4300 < 140, dir: 1, walking: h.moving, hat: pet.room.gorro, crack: pet.xp },
+  }, now);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, world.width, world.height);
+  drawTexts((e, k) => {
+    const p = Deep.project(e.x, e.y, 24 + k * 22);
+    return p && p[2] < 700 ? [p[0] * world.width, p[1] * world.height] : null;
+  });
+}
+
 function draw(now) {
+  if (in3d()) return draw3d(now);
   const { map: m, hero: h } = run;
   const S = view.scale;
   const follow = (p, size, total) => (total < size ? (total - size) / 2 : Math.max(0, Math.min(total - size, p - size / 2)));
@@ -397,7 +531,7 @@ function draw(now) {
     }
   }
   const seen = (o, pad = 40) => o.x > view.x - pad && o.x < view.x + view.w + pad && o.y > view.y - pad && o.y < view.y + view.h + pad;
-  for (const b of m.blocks) if (b.x < view.x + view.w + 8 && b.x + b.w > view.x - 8 && b.y < view.y + view.h + 8 && b.y + b.h > view.y - 8) Sprites.block(ctx, m.id, b);
+  for (const b of [...m.blocks, ...(m.low || [])]) if (b.x < view.x + view.w + 8 && b.x + b.w > view.x - 8 && b.y < view.y + view.h + 8 && b.y + b.h > view.y - 8) Sprites.block(ctx, m.id, b);
   for (const s of stains) {
     if (!seen(s)) continue;
     ctx.globalAlpha = Math.max(0, 0.42 * (1 - s.age / 9));
@@ -420,6 +554,7 @@ function draw(now) {
       form: pet.form, skin: Skins.of(pet), frame: Math.floor(now / (h.moving ? 130 : 550)), mood: h.hp < h.max * 0.3 ? 'sad' : 'calm',
       blink: now % 4300 < 140, dir: h.dir, walking: h.moving, hat: pet.room.gorro, crack: pet.xp,
     });
+    aimWeapons(h.dir < 0 ? Math.PI : 0);
     run.weapons.forEach((w, i) => drawWeapon(w, i, now));
   }
   drawGloom();
@@ -432,17 +567,30 @@ function draw(now) {
   for (const p of run.shots) if (seen(p, 90)) Arsenal.shot(ctx, p, now);
   for (const p of run.darts) if (seen(p)) Arsenal.dart(ctx, p, now);
   for (const e of fx) drawFx(e);
+  for (const o of run.altars || []) { // solo se ven en 2D si el equipo no puede con el 3D
+    if (!seen(o, 60)) continue;
+    ctx.strokeStyle = '#b98cff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.x, o.y, A.ALTAR.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(185,140,255,.35)'; ctx.beginPath(); ctx.arc(o.x, o.y, (A.ALTAR.r * o.charge) / A.ALTAR.time, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const d of run.drops || []) if (seen(d, 40)) { const img = Arsenal.get(d.id); ctx.drawImage(img, Math.round(d.x - img.width / 2), Math.round(d.y - img.height / 2)); }
   for (const c of run.chests) pointer(c, '#ffd04a');
   for (const f of run.foes) if (A.FOES[f.id].boss) pointer(f, '#e5484d');
 
   // Números y carteles a resolución completa, para que se lean bien.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawTexts((e, k) => [(e.x - view.x) * S, (e.y - view.y - k * 14) * S]);
+}
+
+function drawTexts(place) {
+  const S = view.scale;
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   for (const e of fx) {
     if (e.t !== 'n' && e.t !== 'banner') continue;
     const k = e.age / e.life;
-    const [x, y] = e.t === 'n' ? [(e.x - view.x) * S, (e.y - view.y - k * 14) * S] : [world.width / 2, world.height * 0.36];
+    const at = e.t === 'n' ? place(e, k) : [world.width / 2, world.height * 0.36];
+    if (!at) continue;
+    const [x, y] = at;
     ctx.font = `${(e.t === 'banner' ? 26 : e.crit || e.hurt ? 11 : 8) * S}px Jersey`;
     ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
     ctx.lineWidth = 1.6 * S;
@@ -464,6 +612,15 @@ function draw(now) {
 function input() {
   const on = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
   const v = { x: on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA'), y: on('ArrowDown', 'KeyS') - on('ArrowUp', 'KeyW') };
+  if (in3d()) { // adelante es hacia donde mira la cámara; de lado, la cámara acompaña
+    const turn = on('KeyE') - on('KeyQ');
+    const side = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
+    Deep.cam.yaw += (turn * 2.6 + side * 0.75) * STEP;
+    const [fx3, fy3] = [Math.cos(Deep.cam.yaw), Math.sin(Deep.cam.yaw)];
+    const go = { x: fx3 * -v.y - fy3 * v.x, y: fy3 * -v.y + fx3 * v.x, jump: keys.has('Space'), shoot: !!mouse || keys.has('KeyF'), aim: Deep.cam.yaw };
+    if (go.x || go.y) look = [go.x, go.y];
+    return go;
+  }
   if (!v.x && !v.y && mouse) {
     const k = (devicePixelRatio || 1) / view.scale;
     const dx = mouse.x * k + view.x - run.hero.x;
@@ -481,7 +638,19 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.08, (now - last) / 1000);
   last = now;
-  if (!run || run.phase !== 'wave' || paused) return;
+  if (!run || paused) return;
+  if (hold > 0) { // el tablero muestra la jugada un momento antes de volver a pelear
+    hold -= dt;
+    if (hold <= 0) closeDuel();
+    return;
+  }
+  if (run.phase === 'chess') {
+    react(A.step(run, { x: 0, y: 0 }, dt));
+    if (run.phase === 'chess') duel.tick(run.chess.time);
+    else duel.tick(0);
+    return;
+  }
+  if (run.phase !== 'wave') return;
   debt += dt;
   while (debt >= STEP && run.phase === 'wave') {
     debt -= STEP;
@@ -489,6 +658,9 @@ function loop(now) {
   }
   if (run.phase !== 'wave') return;
   shake = Math.max(0, shake - dt);
+  recoil = Math.max(0, recoil - dt * 8);
+  Deep.cam.intro = Math.max(0, Deep.cam.intro - dt / 1.5);
+  if (look[0] || look[1]) { const d = Math.hypot(...look); look = [look[0] / d, look[1] / d]; }
   kick.forEach((k, i) => { kick[i] = Math.max(0, k - dt * 7); });
   for (const e of fx) e.age += dt;
   for (const s of stains) s.age += dt;
@@ -506,12 +678,12 @@ addEventListener('keydown', (e) => {
     return setPaused(!paused);
   }
   if (e.code === 'KeyM') return toggleMute();
-  if (run?.phase === 'wave' && !paused) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }
+  if (run?.phase === 'wave' && !paused) { keys.add(e.code); if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { if (!bot) setPaused(true); });
 world.addEventListener('pointerdown', (e) => { mouse = { x: e.clientX, y: e.clientY }; world.setPointerCapture(e.pointerId); });
-world.addEventListener('pointermove', (e) => { if (mouse) mouse = { x: e.clientX, y: e.clientY }; });
+world.addEventListener('pointermove', (e) => { if (mouse && in3d()) Deep.cam.yaw += (e.clientX - mouse.x) * 0.006; if (mouse) mouse = { x: e.clientX, y: e.clientY }; });
 world.addEventListener('pointerup', () => { mouse = null; });
 addEventListener('resize', resize);
 byte.onState((s) => { pet = s; });
