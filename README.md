@@ -14,6 +14,8 @@ Byte Pet camina por tu escritorio, por encima de tus ventanas. La puedes arrastr
 
 Funciona sin conexión. Todos los dibujos se hacen por código, píxel a píxel: no hay imágenes de personajes en el proyecto.
 
+<p align="center"><a href="https://github.com/HKTamilo/MOTCHI/raw/main/docs/byte-pet.mp4"><img src="docs/video.jpg" alt="Mira el video de Byte Pet, de un minuto" width="80%"></a></p>
+
 ## Qué trae
 
 - **22 mascotas** para coleccionar, y puedes cargar la tuya desde una imagen en pixel art: la app la recorta y la anima.
