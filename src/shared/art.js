@@ -166,10 +166,11 @@
     return Math.max(1, Math.round(scale * k)) / k;
   }
 
-  // o: { form, skin, frame, mood, blink, look, walking, eating, held, hat, dir, crack }
+  // o: { form, skin, frame, mood, blink, look, walking, eating, held, hat, wear, dir, crack }
   function drawPet(ctx, x, y, o) {
     if (o.form === 'egg') return egg(o).blit(ctx, Math.round(x), Math.round(y));
     if (o.skin === null) return; // la imagen todavía se está abriendo
+    if (o.wear && globalThis.Wardrobe && Object.values(o.wear).length) return Wardrobe.draw(ctx, x, y, o); // la vuelve a pedir sin ropa y la viste
     if (typeof o.skin === 'object') return Skins.drawSprite(ctx, x, y, o, o.skin, drawHat);
     if (Catalog.SPECIES[o.skin].draw) return Catalog.SPECIES[o.skin].draw(ctx, x, y, o, drawHat); // especie con dibujo propio
     const small = Catalog.FORMS[o.form].stage === 1 ? whole(ctx, 0.75) : 1;

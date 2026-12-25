@@ -36,6 +36,7 @@ let hotelWin;
 let machineWin;
 let chatWin;
 let arenaWin;
+let factoryWin;
 let ai;
 let mcp;
 let tray;
@@ -45,7 +46,7 @@ let nextChat = 0;
 
 // ---------- Estado ----------
 function broadcast(channel, data) {
-  for (const win of [petWin, homeWin, hotelWin, machineWin, arenaWin]) if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+  for (const win of [petWin, homeWin, hotelWin, machineWin, arenaWin, factoryWin]) if (win && !win.isDestroyed()) win.webContents.send(channel, data);
 }
 
 // Lo que ven las ventanas: la partida más el avance de misiones y logros.
@@ -308,6 +309,24 @@ function openArena() {
   arenaWin.on('closed', () => { arenaWin = null; });
 }
 
+function openFactory() {
+  if (factoryWin) {
+    if (factoryWin.isMinimized()) factoryWin.restore();
+    return factoryWin.focus();
+  }
+  factoryWin = new BrowserWindow({
+    width: 1220, height: 780, minWidth: 940, minHeight: 640, useContentSize: true,
+    title: 'La Fábrica', backgroundColor: '#171a29', autoHideMenuBar: true, show: false,
+    ...(appIcon.isEmpty() ? {} : { icon: appIcon }),
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  });
+  factoryWin.removeMenu();
+  secure(factoryWin);
+  factoryWin.loadFile(path.join(__dirname, 'factory', 'index.html'), PAGE);
+  factoryWin.once('ready-to-show', () => factoryWin.show());
+  factoryWin.on('closed', () => { factoryWin = null; });
+}
+
 function openChat() {
   if (chatWin) return chatWin.focus();
   const [w, h] = [320, 360];
@@ -474,11 +493,15 @@ function wireIpc() {
     app.setLoginItemSettings({ ...loginOptions(), openAtLogin: value === true });
     return app.getLoginItemSettings(loginOptions()).openAtLogin;
   });
-  ipcMain.on('open', (_e, name) => ({ home: openHome, machine: openMachine, chat: openChat, arena: openArena })[name]?.());
+  ipcMain.on('open', (_e, name) => ({ home: openHome, machine: openMachine, chat: openChat, arena: openArena, fabrica: openFactory })[name]?.());
   ipcMain.on('close', (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    if (win && (win === machineWin || win === chatWin || win === arenaWin)) win.close();
+    if (win && (win === machineWin || win === chatWin || win === arenaWin || win === factoryWin)) win.close();
   });
+  const keepWorld = (e, text) => !!factoryWin && e.sender === factoryWin.webContents && disk.saveWorld(text);
+  ipcMain.handle('factory-load', () => disk.loadWorld());
+  ipcMain.handle('factory-save', keepWorld);
+  ipcMain.on('factory-save-now', (e, text) => { e.returnValue = keepWorld(e, text); });
   ipcMain.handle('chat', async (_e, text) => {
     const result = await ai.chat(state, text);
     if (result.reply) emit([{ fx: 'heart', say: result.reply.length > 90 ? `${result.reply.slice(0, 87)}...` : result.reply }]);

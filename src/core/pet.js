@@ -1,6 +1,9 @@
 // Reglas del juego, sin nada de Electron: se pueden probar con `npm test`.
 const C = require('./catalog');
 const Web = require('./web');
+const Factory = require('./factory');
+const Wear = require('./wear');
+const Trophies = require('./trophies');
 const voice = require('./voice');
 
 const HOUR = 3600e3;
@@ -46,6 +49,9 @@ function create(now, rng = Math.random) {
     combo: { color: null, n: 0 }, // bolas seguidas del mismo color
     spot: null, // dónde quedó en el escritorio, para volver al mismo monitor
     runes: { earned: 0, nodes: [] }, // telaraña de runas: puntos ganados y runas desbloqueadas
+    factory: [], // objetivos de La Fábrica ya pagados
+    wear: { owned: {}, on: {} }, // prendas de Oleadas: cuántas de cada una y cuál llevas en cada lugar
+    trophies: [], // logros de Oleadas y La Fábrica
     arena: false, // hay una partida de oleadas por cobrar
     hotel: { rooms: 2, coins: 0, x: null, visible: true },
     customs: [], // mascotas cargadas: { id, name, png, eyes }
@@ -144,6 +150,9 @@ function migrate(saved, now) {
   // Quien ya jugaba parte con puntos por su mejor oleada.
   const earned = Math.floor(clamp(Number(saved.runes ? saved.runes.earned : Web.reward(out.memory.wave)) || 0, 0, 99999));
   out.runes = { earned, nodes: Web.clean(saved.runes?.nodes, earned) };
+  out.factory = Array.isArray(saved.factory) ? Factory.GOALS.map((g) => g.id).filter((id) => saved.factory.includes(id)) : [];
+  out.wear = Wear.clean(saved.wear);
+  out.trophies = Array.isArray(saved.trophies) ? Object.keys(Trophies.ALL).filter((id) => saved.trophies.includes(id)) : [];
   if (out.daily?.list.some((m) => !C.MISSIONS[m.id])) out.daily = null;
   return out;
 }
@@ -418,6 +427,53 @@ const ACTIONS = {
     return { chips, record, points };
   },
 
+  // Paga un objetivo de La Fábrica, una sola vez aunque se empiece otra.
+  factoryGoal(state, { id }, now, rng, events) {
+    const g = Factory.GOALS.find((o) => o.id === id);
+    if (!g) return { error: 'Ese objetivo no existe.' };
+    if (state.factory.includes(id)) return { chips: 0 };
+    state.factory.push(id);
+    state.chips += g.coins;
+    state.stats.animo = clamp(state.stats.animo + 5);
+    if (id === 'cohete') { note(state, now, 'Lanzamos un cohete a la nube desde nuestra fábrica.'); events.push({ fx: 'sparkle', say: '¡Nuestro cohete llegó a la nube!' }); }
+    return { chips: g.coins };
+  },
+
+  // Una prenda que soltó un monstruo. Las repetidas se cambian por monedas.
+  wearFound(state, { id }, now) {
+    if (!state.arena) return { error: 'No hay una partida en curso.' };
+    if (!Object.hasOwn(Wear.ITEMS, id)) return { error: 'Esa prenda no existe.' };
+    const { owned } = state.wear;
+    const fresh = !owned[id];
+    owned[id] = (owned[id] || 0) + 1;
+    const { name, rarity } = Wear.ITEMS[id];
+    const chips = fresh ? 0 : Wear.RARITY[rarity].dup;
+    state.chips += chips;
+    if (fresh && ['mitico', 'secreto', 'mega'].includes(rarity)) note(state, now, `Encontramos una prenda ${Wear.RARITY[rarity].name.toLowerCase()}: ${name}.`);
+    return { fresh, chips, wear: state.wear };
+  },
+
+  // Se pone la prenda, o se la quita si ya la llevaba.
+  wearPut(state, { id }) {
+    if (!Object.hasOwn(Wear.ITEMS, id) || !state.wear.owned[id]) return { error: 'Todavía no tienes esa prenda.' };
+    const { slot } = Wear.ITEMS[id];
+    if (state.wear.on[slot] === id) delete state.wear.on[slot];
+    else state.wear.on[slot] = id;
+    return { wear: state.wear };
+  },
+
+  // Logros: cada uno paga una sola vez.
+  trophy(state, { id }, now) {
+    if (!Object.hasOwn(Trophies.ALL, id)) return { error: 'Ese logro no existe.' };
+    if (state.trophies.includes(id)) return { coins: 0 };
+    state.trophies.push(id);
+    const { coins, name, tier } = Trophies.ALL[id];
+    state.chips += coins;
+    state.stats.animo = clamp(state.stats.animo + 4);
+    if (tier === 'oro' || tier === 'diamante') note(state, now, `Ganamos el logro "${name}".`);
+    return { coins };
+  },
+
   // Desbloquea una runa de la telaraña.
   rune(state, { id }) {
     if (!Object.hasOwn(Web.NODES, id)) return { error: 'Esa runa no existe.' };
@@ -538,7 +594,7 @@ const ACTIONS = {
   },
 };
 
-const ANYTIME = ['setup', 'settings', 'buy', 'skin', 'addSkin', 'removeSkin', 'pull', 'openRoom', 'collect', 'arenaEnd', 'claim', 'rune', 'resetRunes'];
+const ANYTIME = ['wearFound', 'wearPut', 'trophy', 'setup', 'settings', 'buy', 'skin', 'addSkin', 'removeSkin', 'pull', 'openRoom', 'collect', 'arenaEnd', 'claim', 'rune', 'resetRunes', 'factoryGoal'];
 const WHILE_ASLEEP = ['pet', 'sleep'];
 
 function act(state, action, payload = {}, now = Date.now(), rng = Math.random) {

@@ -31,6 +31,7 @@
 
   const GAMES = {
     arena: { name: 'Oleadas', desc: 'Roguelike infinito: combina armas y cartas contra oleadas cada vez más difíciles. Da más monedas que los otros.', window: true },
+    fabrica: { name: 'La Fábrica', desc: 'Un mundo infinito: saca minerales, arma cintas y máquinas que fabrican solas, investiga y defiéndete de los virus.', window: true },
     lluvia: { name: 'Lluvia de comida', desc: 'Atrapa la comida y esquiva los bugs.' },
     memoria: { name: 'Memotest', desc: 'Encuentra las parejas con pocos intentos.' },
     eco: { name: 'Eco', desc: 'Repite la secuencia, cada vez más larga.' },

@@ -224,3 +224,41 @@ body.rift #deep, body.rift #world { animation: rift .7s steps(9); }
 #panel button.web-button { display: flex; align-items: center; gap: 9px; padding-block: 7px 8px; }
 #panel button.web-button.ready { border-color: #c08bff; box-shadow: 0 0 0 2px rgba(192, 139, 255, .3); }
 @media (max-width: 1110px), (max-height: 700px) { .webpage { --side: 250px; gap: 16px; } #panel .web button.node { --s: 38px; } #panel .web button.ring3 { --s: 50px; } }
+
+/* Ropero y prendas */
+.closet { width: min(1240px, 100%); margin: auto; padding: 18px 26px; display: grid; grid-template-columns: 300px 1fr; gap: 28px; align-items: start; }
+.closet aside { position: sticky; top: 18px; display: grid; gap: 14px; }
+.stage { display: grid; place-items: center; height: 380px; overflow: hidden; background: radial-gradient(ellipse 60% 14% at 50% 86%, rgba(0, 0, 0, .5), transparent 70%), radial-gradient(circle at 50% 55%, #4a4f94, #1c1f42 72%); border: 1px solid var(--brass); }
+.stage .mirror { width: 300px !important; }
+.worn-list { display: grid; gap: 5px; color: #c4c6da; }
+.worn-list .bonus { color: #ffd884; }
+.closet section { display: grid; gap: 11px; }
+.closet header { display: flex; align-items: center; gap: 16px; }
+.closet header b { flex: 1; font: 400 28px/1 Jersey, monospace; color: #ffd884; }
+.places { display: flex; gap: 8px; }
+#panel .places button { padding: 6px 14px 7px; border-color: #4a4f78; font-size: 19px; }
+#panel .places button[aria-pressed=true] { background: var(--brass); color: #1a1530; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 7px; }
+#panel .tiles button.tile { height: 60px; padding: 4px; display: grid; place-items: center; overflow: hidden; border: 2px solid #333861; border-radius: 0; background: #181b38; }
+.tile canvas { max-width: 100%; max-height: 50px; width: auto !important; height: auto !important; object-fit: contain; zoom: 1.5; }
+#panel .tiles button.own { border-color: var(--glow); background: radial-gradient(circle, color-mix(in srgb, var(--glow) 34%, #181b38), #181b38 78%); }
+#panel .tiles button.worn { box-shadow: inset 0 0 0 3px #fff; }
+#panel .tiles button[aria-pressed=true] { outline: 3px solid #fff; outline-offset: 2px; }
+.closet .about { min-height: 150px; padding: 13px 18px 15px; display: grid; gap: 7px; justify-items: start; border-left: 4px solid var(--glow); background: rgba(255, 255, 255, .04); }
+.closet .about small, .reveal small { font: 400 20px/1 Jersey, monospace; color: var(--glow); }
+#panel .closet .about h2 { margin: 0; font-size: 30px; color: #fff; }
+.joke { color: #a9adcb; }
+.reveal { position: relative; margin: auto; padding: 20px; display: grid; gap: 11px; justify-items: center; text-align: center; overflow: visible; }
+.reveal > * { position: relative; }
+#panel .reveal h1 { font-size: 58px; color: #fff; text-shadow: 0 0 26px var(--glow); }
+.reveal small { font-size: 27px; }
+.reveal .beams { position: absolute; left: 50%; top: 48%; width: min(900px, 84vh); aspect-ratio: 1; translate: -50% -50%; pointer-events: none; background: repeating-conic-gradient(var(--glow) 0 8deg, transparent 8deg 22deg); -webkit-mask: radial-gradient(closest-side, #000, transparent 88%); mask: radial-gradient(closest-side, #000, transparent 88%); opacity: .3; animation: beams 16s linear infinite; }
+.reveal .mirror { animation: tada .55s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes beams { to { rotate: 360deg; } }
+@keyframes tada { from { scale: .2; rotate: -14deg; } }
+.reveal .buttons { display: flex; gap: 10px; }
+.trophies { width: min(1160px, 100%); margin: auto; padding: 20px 26px; display: grid; gap: 16px; }
+.trophies header { display: flex; align-items: center; gap: 16px; }
+.trophies header b { flex: 1; font: 400 28px/1 Jersey, monospace; color: #ffd884; }
+#panel button.with-icon { display: inline-flex; align-items: center; gap: 9px; }
+@media (max-width: 1000px) { .closet { grid-template-columns: 220px 1fr; gap: 18px; padding: 14px; } .stage { height: 290px; } .stage .mirror { width: 220px !important; } }

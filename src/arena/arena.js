@@ -50,6 +50,9 @@ function beep(from, to, ms, volume = 0.05, type = 'square') {
   osc.stop(t + ms / 1000);
 }
 
+// Varias notas seguidas, para los premios.
+const tune = (notes) => notes.forEach((f, i) => setTimeout(() => beep(f, f * 1.01, 220, 0.05), i * 85));
+
 // ---------- Pantallas ----------
 function show(node) {
   $('panel').hidden = !node;
@@ -99,9 +102,11 @@ function intro(error) {
   run = null;
   const old = saved();
   const view = page('Oleadas', [villainRow(), error ? el('p', { textContent: error }) : null, rules()].filter(Boolean),
-    old && el('button', { className: 'go', textContent: `Seguir en la oleada ${old.wave + 1}`, onclick: () => { run = old; openShop(); } }),
+    old && el('button', { className: 'go', textContent: `Seguir en la oleada ${old.wave + 1}`, onclick: () => { run = old; run.owned = Object.keys(pet.wear.owned); A.dress(run, worn()); openShop(); } }),
     el('button', { className: old ? '' : 'go', textContent: 'Partida nueva', onclick: begin }),
+    closetButton(() => intro()),
     treeButton(() => intro()),
+    trophyButton(() => intro()),
     el('button', { textContent: 'Salir', onclick: () => byte.close() }));
   view.querySelector('.cols').before(view.querySelector('.buttons')); // a la vista, antes de las instrucciones
   show(view);
@@ -115,6 +120,41 @@ function openTree(back) {
 const free = () => pet.runes.earned - Web.spent(pet.runes.nodes);
 const treeButton = (back) => { const n = free(); return el('button', { className: n ? 'web-button ready' : 'web-button', onclick: () => openTree(back) }, Sprites.icon('arana', 1), `Telaraña de runas${n ? ` (${n})` : ''}`); };
 
+// ---------- Ropero y logros ----------
+const petLook = () => ({ form: pet.form, skin: Skins.of(pet), hat: pet.room.gorro, wear: pet.wear.on, crack: pet.xp });
+const worn = () => Object.values(pet.wear.on);
+async function putOn(id) {
+  const r = await byte.act('wearPut', { id });
+  if (r.error) return r;
+  pet.wear = r.wear;
+  if (run) A.dress(run, worn());
+  beep(500, 1100, 120, 0.05);
+  return r;
+}
+const openCloset = (back) => show(Closet.create({ pet: petLook, wear: () => pet.wear, put: putOn, back }));
+const closetButton = (back) => el('button', { onclick: () => openCloset(back), textContent: `Ropero (${Object.keys(pet.wear.owned).length} de 50)` });
+const trophyButton = (back) => { const [n, of] = Prize.count('arena', pet.trophies); return el('button', { onclick: () => openTrophies(back), textContent: `Logros (${n} de ${of})` }); };
+function openTrophies(back) {
+  const [n, of] = Prize.count('arena', pet.trophies);
+  show(el('div', { className: 'trophies' }, el('header', {}, el('h1', { textContent: 'Logros' }), el('b', { textContent: `${n} de ${of}` }), el('button', { textContent: 'Volver', onclick: back })), Prize.cabinet('arena', pet.trophies, run, Object.keys(pet.wear.owned))));
+}
+const claimed = new Set(); // ya pedidos: el estado nuevo tarda un instante en llegar
+function checkTrophies() {
+  if (!run) return;
+  for (const id of Trophies.check('arena', run, pet.trophies, Object.keys(pet.wear.owned))) {
+    if (claimed.has(id)) continue;
+    claimed.add(id);
+    byte.act('trophy', { id }).then((r) => { if (r.error || !r.coins) return; if (!pet.trophies.includes(id)) pet.trophies.push(id); Prize.award(id, tune); });
+  }
+}
+async function foundWear(e) {
+  const r = await byte.act('wearFound', { id: e.id });
+  if (r.error) return;
+  pet.wear = r.wear;
+  if (!(e.fresh && run?.phase === 'shop')) Prize.garment(e.id, r.fresh ? Wear.read(Wear.ITEMS[e.id].gives) : `Repetida: ganaste ${r.chips} monedas`, tune);
+  checkTrophies();
+}
+
 async function begin() {
   const old = saved();
   if (old) { // cobra la partida que quedó a medias antes de empezar otra
@@ -123,7 +163,7 @@ async function begin() {
   }
   const { error } = await byte.act('arenaStart');
   if (error) return intro(error);
-  run = A.create({ seed: (Math.random() * 2 ** 31) | 0, web: pet.runes.nodes });
+  run = A.create({ seed: (Math.random() * 2 ** 31) | 0, web: pet.runes.nodes, wear: worn(), owned: Object.keys(pet.wear.owned) });
   show(Cards.pick(run, { buy: (i) => { A.buy(run, i); startWave(); } }));
 }
 
@@ -157,7 +197,14 @@ const banner = (text, title = '') => fx.push({ t: 'banner', text, title, age: 0,
 function openShop() {
   ui = { sel: null, aim: null, msg: '' };
   save();
-  drawShop();
+  // Lo mejor que apareció al cerrar la oleada se muestra en grande.
+  const news = [...new Set(run.news || [])].sort((a, b) => Closet.order.indexOf(Wear.ITEMS[b].rarity) - Closet.order.indexOf(Wear.ITEMS[a].rarity));
+  run.news = [];
+  if (!news.length) return drawShop();
+  const id = news[0];
+  fx = fx.filter((e) => e.t !== 'banner');
+  tune([523, 659, 784, 1047, 1319]);
+  show(Closet.reveal(id, news.length - 1, { pet: petLook, wear: () => pet.wear, keep: drawShop, put: async () => { if (pet.wear.on[Wear.ITEMS[id].slot] !== id) await putOn(id); drawShop(); } }));
 }
 
 function drawShop() {
@@ -174,6 +221,7 @@ function apply(result, sound) {
 }
 const BUY = [520, 880, 110];
 const shopActions = {
+  closet() { openCloset(drawShop); },
   buy(i) {
     const o = run.offers[i];
     ui.sel = null;
@@ -250,11 +298,15 @@ function setPaused(value) {
   paused = value;
   keys.clear();
   mouse = null;
+  pausePage();
+  if (!paused) duel?.focus();
+}
+function pausePage() {
   show(paused ? page('Pausa', [Cards.upgrades(run), rules()].filter(Boolean),
     el('button', { className: 'go', textContent: 'Seguir', onclick: () => setPaused(false) }),
     el('button', { textContent: muted ? 'Activar sonido' : 'Silenciar', onclick: (e) => { toggleMute(); e.target.textContent = muted ? 'Activar sonido' : 'Silenciar'; } }),
-    el('button', { textContent: 'Terminar partida', onclick: () => { paused = false; duel = null; hold = 0; run.phase = 'lost'; finish(true); } })) : duel?.node);
-  if (!paused) duel?.focus();
+    el('button', { textContent: 'Terminar partida', onclick: () => { paused = false; duel = null; hold = 0; run.phase = 'lost'; finish(true); } }),
+    closetButton(pausePage), trophyButton(pausePage)) : duel?.node);
 }
 
 function toggleMute() {
@@ -278,6 +330,8 @@ async function finish(quit = false) {
     prize.points ? el('p', { textContent: `Y ${prize.points} ${prize.points === 1 ? 'punto' : 'puntos'} para tu telaraña de runas.` }) : null].filter(Boolean),
   el('button', { className: 'go', textContent: 'Otra partida', onclick: begin }),
   treeButton(() => result()),
+  closetButton(() => result()),
+  trophyButton(() => result()),
   el('button', { textContent: 'Ir a la máquina', onclick: () => byte.open('machine') }),
   el('button', { textContent: 'Salir', onclick: () => byte.close() })));
   result();
@@ -316,27 +370,41 @@ function drawHud() {
 
   const c = $('map').getContext('2d');
   const m = run.map;
-  const k = Math.min(126 / m.w, 92 / m.h);
-  const [ox, oy] = [(126 - m.w * k) / 2, (92 - m.h * k) / 2];
+  const k = 126 / (m.deep ? 3400 : 1500); // el mundo no tiene bordes: el mapa te sigue
+  const [ox, oy] = [63 - h.x * k, 46 - h.y * k];
   const dot = (color, o, r) => { c.fillStyle = color; c.fillRect(Math.round(ox + o.x * k - r / 2), Math.round(oy + o.y * k - r / 2), r, r); };
-  c.fillStyle = '#1f2433';
-  c.fillRect(0, 0, 126, 92);
   c.fillStyle = Sprites.LOOK[m.id].ground;
-  c.fillRect(ox, oy, m.w * k, m.h * k);
+  c.fillRect(0, 0, 126, 92);
   c.fillStyle = Sprites.LOOK[m.id].edge;
   for (const b of [...m.blocks, ...(m.low || [])]) c.fillRect(ox + b.x * k, oy + b.y * k, b.w * k, b.h * k);
   for (const f of run.foes) dot('#e5484d', f, A.FOES[f.id].boss ? 6 : 2);
   for (const o of run.chests) dot('#ffd04a', o, 5);
   for (const o of run.altars || []) dot('#c9a0ff', o, 5);
+  for (const o of run.clothes || []) dot(Wear.RARITY[Wear.ITEMS[o.id].rarity].color, o, 5);
   for (const o of run.drops || []) dot('#7dffb0', o, 4);
   if (in3d()) for (let i = 1; i < 5; i++) dot('#ffffff', { x: h.x + (Math.cos(Deep.cam.yaw) * i * 2.4) / k, y: h.y + (Math.sin(Deep.cam.yaw) * i * 2.4) / k }, 1.5);
   dot('#ffffff', h, 5);
 }
 
 // ---------- Efectos ----------
+const corpses = () => fx.reduce((n, e) => n + (e.t === 'corpse'), 0);
+const say = (at, text, life = 2.2) => { if (fx.filter((e) => e.t === 'say').length < 3) fx.push({ t: 'say', key: at.key, x: at.x, y: at.y, text, age: 0, life }); };
+let chat = 3; // segundos hasta que alguien diga algo
+function chatter(dt) {
+  chat -= dt;
+  if (chat > 0) return;
+  chat = 3 + Math.random() * 4;
+  const near = run.foes.filter((f) => !f.ghost && Math.hypot(f.x - run.hero.x, f.y - run.hero.y) < (run.deep ? 260 : 190));
+  if (near.length) { const f = near[Math.floor(Math.random() * near.length)]; say(f, Jokes.pick(run.gag?.id === 'baile' ? 'baile' : f.id)); }
+}
+
 function react(events) {
   for (const e of events) {
-    if (e.t === 'chess') openDuel();
+    if (e.t === 'wear') { if (e.fresh && run.phase === 'shop') (run.news ||= []).push(e.id); foundWear(e); }
+    else if (e.t === 'gag') { banner(A.GAGS[e.id].name, A.GAGS[e.id].text); tune([392, 523, 392, 659]); }
+    else if (e.t === 'duck') { fx.push({ t: 'duck', x: e.x, y: e.y, age: 0, life: 0.5 }); shake = Math.max(shake, 0.12); beep(900, 420, 110, 0.05, 'sawtooth'); }
+    else if (e.t === 'escape') banner('Se escapó la gallina', 'Se fue cacareando');
+    else if (e.t === 'chess') openDuel();
     else if (e.t === 'rift') enterRift();
     else if (e.t === 'jump') beep(260 + e.hop * 260, 620 + e.hop * 700, 130, 0.04);
     else if (e.t === 'land') fx.push({ t: 'area', x: e.x, y: e.y, r: 20, age: 0, life: 0.25 });
@@ -355,6 +423,8 @@ function react(events) {
       beep(e.crit ? 330 : 240, 120, 50, 0.018);
     } else if (e.t === 'die') {
       const { goo } = Villains.get(e.id);
+      if (corpses() < 26) { const a = Math.atan2(e.y - run.hero.y, e.x - run.hero.x) + (Math.random() - 0.5) * 0.7; const v = 130 + Math.random() * 150; fx.push({ t: 'corpse', id: e.id, x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, up: 170 + Math.random() * 130, spin: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 9), age: 0, life: 0.75 }); }
+      if (Math.random() < 0.06) say(e, Jokes.pick('bye'), 1.3);
       stains.push({ x: e.x, y: e.y + 5, goo, seed: Math.random() * 99, age: 0, r: A.FOES[e.id].boss ? 26 : 8 });
       if (stains.length > 70) stains.shift();
       for (let i = 0; i < (A.FOES[e.id].boss ? 40 : 7); i++) fx.push({ t: 'bit', goo, x: e.x, y: e.y, vx: (Math.random() - 0.5) * 130, vy: (Math.random() - 0.5) * 130, age: 0, life: 0.35 });
@@ -390,19 +460,22 @@ function centered(img, x, y, flip = false, k = 1) {
   ctx.restore();
 }
 
+const garments = {};
+const garment = (id) => (garments[id] ||= Wardrobe.icon(id, 1));
 const glows = []; // resplandor de los ojos: se pinta encima de la oscuridad
 const trails = new Map(); // por dónde pasó cada Devorador, para dibujarle el cuerpo
 function drawFoe(f, now) {
   const base = A.FOES[f.id];
   const v = Villains.get(f.id, Math.floor(now / (base.boss ? 380 : 190)) + f.key);
-  const k = f.child ? 0.7 : f.elite ? 1.3 : 1;
+  const party = run.gag?.id === 'baile' && !base.boss;
+  const k = (f.child ? 0.7 : f.elite ? 1.3 : 1) * (run.gag?.id === 'gigantes' && !base.boss ? 1.7 : 1);
   const hop = f.rush > 0.75 ? Math.sin(now / 25) * 2 : 0; // tiembla antes de embestir
   if (f.air > 0) { // marca de dónde va a caer
     ctx.strokeStyle = '#ff3b52'; ctx.lineWidth = 2; ctx.globalAlpha = 0.5 + 0.4 * Math.sin(now / 60);
     ctx.beginPath(); ctx.ellipse(f.tx, f.ty + 4, 30, 16, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,40,70,.25)'; ctx.beginPath(); ctx.ellipse(f.tx, f.ty + 4, 30 * (1 - f.air / A.LEAP), 16 * (1 - f.air / A.LEAP), 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   }
-  const lift = f.air > 0 ? Math.sin(Math.PI * (1 - f.air / A.LEAP)) * 46 : 0;
+  const lift = party ? Math.abs(Math.sin(now / 130 + f.key)) * 9 : f.air > 0 ? Math.sin(Math.PI * (1 - f.air / A.LEAP)) * 46 : 0;
   const y = f.y - 3 - lift + Math.round(Math.sin(now / 170 + f.key) * (base.boss ? 2 : 1));
   if (f.id === 'gusano') {
     const t = trails.get(f.key) || [];
@@ -417,7 +490,7 @@ function drawFoe(f, now) {
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.fillRect(Math.round(f.x - f.r), Math.round(f.y + (v.h * k) / 2 - 3), f.r * 2, 3);
   if (f.ghost) ctx.globalAlpha = 0.28;
-  const mirror = f.id === 'jinete' && run.hero.x > f.x; // el Caballo negro mira hacia ti
+  const mirror = party ? Math.sin(now / 260 + f.key) > 0 : f.id === 'jinete' && run.hero.x > f.x; // el Caballo negro mira hacia ti
   centered(v.img, f.x + hop, y, mirror, k);
   ctx.globalAlpha = 1;
   if (flashing.has(f.key)) { // un jefe recibe golpes sin parar: destello suave para que se vea igual
@@ -449,6 +522,14 @@ function drawGloom() {
 }
 
 function drawFx(e) {
+  if (e.t === 'corpse') { // sale volando y dando vueltas
+    const { img } = Villains.get(e.id);
+    const k = e.age / e.life;
+    ctx.save(); ctx.translate(e.x + e.vx * e.age, e.y + e.vy * e.age - e.up * e.age + 260 * e.age * e.age); ctx.rotate(e.spin * e.age); ctx.scale(1 - k * 0.45, 1 - k * 0.45); ctx.globalAlpha = 1 - k * k;
+    ctx.drawImage(img, -img.width / 2, -img.height / 2); ctx.restore(); return;
+  }
+  if (e.t === 'duck') { const img = Wardrobe.get('pato'); const k = e.age / e.life; centered(img, e.x, e.y - 14 - Math.max(0, 1 - k * 2.4) * 160, false, 1.5 * (k > 0.42 ? 1 + 0.25 * Math.sin(k * 14) : 1)); return; }
+  if (e.t === 'say') return;
   if (e.t === 'bit') { ctx.fillStyle = e.goo; ctx.fillRect(Math.round(e.x + e.vx * e.age), Math.round(e.y + e.vy * e.age + e.age * e.age * 160), 3, 3); } else Arsenal.effect(ctx, e);
 }
 
@@ -499,7 +580,7 @@ function draw3d(now) {
   aimWeapons(Math.atan2(look[1], look[0]));
   Deep.draw({
     recoil, run, fx, flashing, aims, kick, look, stats: A.stats(run), shake: calm ? 0 : shake,
-    pet: { form: pet.form, skin: Skins.of(pet), frame: Math.floor(now / (h.moving ? 130 : 550)), mood: h.hp < h.max * 0.3 ? 'sad' : 'calm', blink: now % 4300 < 140, dir: 1, walking: h.moving, hat: pet.room.gorro, crack: pet.xp },
+    pet: { form: pet.form, skin: Skins.of(pet), frame: Math.floor(now / (h.moving ? 130 : 550)), mood: h.hp < h.max * 0.3 ? 'sad' : 'calm', blink: now % 4300 < 140, dir: 1, walking: h.moving, hat: pet.room.gorro, wear: pet.wear.on, crack: pet.xp },
   }, now);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, world.width, world.height);
@@ -513,9 +594,8 @@ function draw(now) {
   if (in3d()) return draw3d(now);
   const { map: m, hero: h } = run;
   const S = view.scale;
-  const follow = (p, size, total) => (total < size ? (total - size) / 2 : Math.max(0, Math.min(total - size, p - size / 2)));
-  view.x = Math.round(follow(h.x, view.w, m.w) * S) / S;
-  view.y = Math.round(follow(h.y, view.h, m.h) * S) / S;
+  view.x = Math.round((h.x - view.w / 2) * S) / S;
+  view.y = Math.round((h.y - view.h / 2) * S) / S;
   const jolt = shake > 0 && !calm ? () => Math.round((Math.random() - 0.5) * 6 * Math.min(1, shake * 3)) : () => 0;
   ctx.setTransform(S, 0, 0, S, -view.x * S + jolt() * S, -view.y * S + jolt() * S);
   ctx.imageSmoothingEnabled = false;
@@ -523,11 +603,9 @@ function draw(now) {
   ctx.fillStyle = look.edge;
   ctx.fillRect(view.x - 20, view.y - 20, view.w + 40, view.h + 40);
   ground ||= Sprites.ground(m.id);
-  for (let y = Math.floor(view.y / 160) * 160; y < Math.min(m.h, view.y + view.h + 8); y += 160) {
-    for (let x = Math.floor(view.x / 160) * 160; x < Math.min(m.w, view.x + view.w + 8); x += 160) {
-      if (x < 0 || y < 0) continue;
-      const [w, hh] = [Math.min(160, m.w - x), Math.min(160, m.h - y)];
-      ctx.drawImage(ground, 0, 0, w, hh, x, y, w, hh);
+  for (let y = Math.floor(view.y / 160) * 160; y < view.y + view.h + 8; y += 160) {
+    for (let x = Math.floor(view.x / 160) * 160; x < view.x + view.w + 8; x += 160) {
+      ctx.drawImage(ground, x, y);
     }
   }
   const seen = (o, pad = 40) => o.x > view.x - pad && o.x < view.x + view.w + pad && o.y > view.y - pad && o.y < view.y + view.h + pad;
@@ -541,6 +619,11 @@ function draw(now) {
   }
   for (const c of run.loot) if (seen(c)) centered(Sprites.sprite('moneda'), c.x, c.y);
   for (const c of run.chests) if (seen(c)) centered(Sprites.sprite('cofre'), c.x, c.y);
+  for (const c of run.clothes || []) if (seen(c)) { // prenda en el suelo, con su haz de luz
+    const { color } = Wear.RARITY[Wear.ITEMS[c.id].rarity];
+    ctx.globalAlpha = 0.28 + 0.12 * Math.sin(now / 160); ctx.fillStyle = color; ctx.fillRect(Math.round(c.x) - 5, Math.round(c.y) - 90, 10, 92); ctx.fillRect(Math.round(c.x) - 2, Math.round(c.y) - 90, 4, 92); ctx.beginPath(); ctx.ellipse(c.x, c.y + 3, 16, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    centered(garment(c.id), c.x, c.y - 8 + Math.sin(now / 260) * 3);
+  }
   for (const m of run.mines) if (seen(m)) { Arsenal.light(ctx, m.x, m.y, 14, 'mina', 0.4 + 0.3 * Math.sin(now / 150 + m.x)); centered(Arsenal.get('mina', Math.floor(now / 260)), m.x, m.y, false, 0.8); }
   for (const t of run.turrets) if (t.life > 1.5 || Math.floor(now / 120) % 2) centered(Arsenal.get('torreta'), t.x, t.y, Math.cos(t.a || 0) < 0);
 
@@ -552,7 +635,7 @@ function draw(now) {
     ctx.fillRect(Math.round(h.x) - 9, Math.round(h.y) + 7, 18, 2);
     Art.drawPet(ctx, Math.round(h.x) - 16, Math.round(h.y) - 21, {
       form: pet.form, skin: Skins.of(pet), frame: Math.floor(now / (h.moving ? 130 : 550)), mood: h.hp < h.max * 0.3 ? 'sad' : 'calm',
-      blink: now % 4300 < 140, dir: h.dir, walking: h.moving, hat: pet.room.gorro, crack: pet.xp,
+      blink: now % 4300 < 140, dir: h.dir, walking: h.moving, hat: pet.room.gorro, wear: pet.wear.on, crack: pet.xp,
     });
     aimWeapons(h.dir < 0 ? Math.PI : 0);
     run.weapons.forEach((w, i) => drawWeapon(w, i, now));
@@ -573,7 +656,10 @@ function draw(now) {
     ctx.fillStyle = 'rgba(185,140,255,.35)'; ctx.beginPath(); ctx.arc(o.x, o.y, (A.ALTAR.r * o.charge) / A.ALTAR.time, 0, Math.PI * 2); ctx.fill();
   }
   for (const d of run.drops || []) if (seen(d, 40)) { const img = Arsenal.get(d.id); ctx.drawImage(img, Math.round(d.x - img.width / 2), Math.round(d.y - img.height / 2)); }
-  for (const c of run.chests) pointer(c, '#ffd04a');
+  const far = (o) => Math.hypot(o.x - h.x, o.y - h.y);
+  for (const c of run.chests.filter((o) => far(o) < 1200).sort((a, b) => far(a) - far(b)).slice(0, 3)) pointer(c, '#ffd04a');
+  for (const c of run.clothes || []) pointer(c, Wear.RARITY[Wear.ITEMS[c.id].rarity].color);
+  for (const f of run.foes) if (f.id === 'gallina') pointer(f, '#fff3a8');
   for (const f of run.foes) if (A.FOES[f.id].boss) pointer(f, '#e5484d');
 
   // Números y carteles a resolución completa, para que se lean bien.
@@ -581,11 +667,34 @@ function draw(now) {
   drawTexts((e, k) => [(e.x - view.x) * S, (e.y - view.y - k * 14) * S]);
 }
 
+// Lo que dicen los monstruos: el globo sigue a quien habla.
+function bubble(e, place, S) {
+  const who = e.key && run.foes.find((f) => f.key === e.key);
+  if (who) [e.x, e.y] = [who.x, who.y - (who.r || 8)];
+  else if (e.key) return;
+  const at = place({ x: e.x, y: e.y - (in3d() ? 0 : 16) }, 0);
+  if (!at) return;
+  ctx.font = `${8 * S}px Jersey`;
+  const w = ctx.measureText(e.text).width + 9 * S;
+  const pop = Math.min(1, e.age * 9);
+  const [x, y] = [Math.max(w / 2 + 4, Math.min(world.width - w / 2 - 4, at[0])), at[1] - (in3d() ? 34 * S * 0.6 : 0)];
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(pop, pop);
+  ctx.globalAlpha = Math.min(1, (e.life - e.age) * 5);
+  ctx.fillStyle = '#1f2433'; ctx.fillRect(-w / 2 - S, -12 * S, w + 2 * S, 13 * S); ctx.fillRect(-w / 2, -13 * S, w, 15 * S);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(-w / 2, -12 * S, w, 13 * S); ctx.fillRect(-2 * S, S, 4 * S, S); ctx.fillRect(-S, 2 * S, 2 * S, S);
+  ctx.fillStyle = '#1f2433';
+  ctx.fillText(e.text, 0, -2.6 * S);
+  ctx.restore();
+}
+
 function drawTexts(place) {
   const S = view.scale;
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   for (const e of fx) {
+    if (e.t === 'say') { bubble(e, place, S); continue; }
     if (e.t !== 'n' && e.t !== 'banner') continue;
     const k = e.age / e.life;
     const at = e.t === 'n' ? place(e, k) : [world.width / 2, world.height * 0.36];
@@ -613,9 +722,6 @@ function input() {
   const on = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
   const v = { x: on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA'), y: on('ArrowDown', 'KeyS') - on('ArrowUp', 'KeyW') };
   if (in3d()) { // adelante es hacia donde mira la cámara; de lado, la cámara acompaña
-    const turn = on('KeyE') - on('KeyQ');
-    const side = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
-    Deep.cam.yaw += (turn * 2.6 + side * 0.75) * STEP;
     const [fx3, fy3] = [Math.cos(Deep.cam.yaw), Math.sin(Deep.cam.yaw)];
     const go = { x: fx3 * -v.y - fy3 * v.x, y: fy3 * -v.y + fx3 * v.x, jump: keys.has('Space'), shoot: !!mouse || keys.has('KeyF'), aim: Deep.cam.yaw };
     if (go.x || go.y) look = [go.x, go.y];
@@ -631,8 +737,32 @@ function input() {
   return v;
 }
 
+function turnCamera(dt) {
+  const on = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
+  Deep.cam.yaw += ((on('KeyE') - on('KeyQ')) * 2.6 + (on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft')) * 0.75) * dt;
+}
+
+// Las reglas avanzan 60 veces por segundo; el dibujo, a la velocidad del monitor.
+// Entre un paso y otro, cada cosa se dibuja en su punto intermedio: así no hay tirones a 75, 120 o 144 Hz.
+const PAST = Symbol('antes');
+const movers = () => [run.hero, ...run.foes, ...run.shots, ...run.darts, ...run.loot, ...(run.clothes || [])];
+function remember() { for (const o of movers()) { const p = (o[PAST] ||= {}); p.x = o.x; p.y = o.y; p.z = o.z; } }
+function between(k, paint) {
+  const moved = [];
+  for (const o of movers()) {
+    const p = o[PAST];
+    if (!p || Math.abs(o.x - p.x) + Math.abs(o.y - p.y) > 60) continue; // recién llegado o reapareció
+    p.nx = o.x; p.ny = o.y; p.nz = o.z;
+    o.x = p.x + (o.x - p.x) * k; o.y = p.y + (o.y - p.y) * k;
+    if (p.z !== undefined && o.z !== undefined && (o !== run.hero || (p.z > 0 && o.z > 0 && Math.abs(o.z - p.z) < 16))) o.z = p.z + (o.z - p.z) * k;
+    moved.push(o);
+  }
+  try { paint(); } finally { for (const o of moved) { const p = o[PAST]; o.x = p.nx; o.y = p.ny; if (p.nz !== undefined) o.z = p.nz; } }
+}
+
 let last = performance.now();
 let debt = 0;
+let checked = 0;
 let bot = null; // las pruebas lo usan para jugar solas
 function loop(now) {
   requestAnimationFrame(loop);
@@ -652,11 +782,15 @@ function loop(now) {
   }
   if (run.phase !== 'wave') return;
   debt += dt;
+  if (in3d()) turnCamera(dt);
   while (debt >= STEP && run.phase === 'wave') {
     debt -= STEP;
+    remember();
     react(A.step(run, bot ? bot(run) : input(), STEP));
   }
+  if (now - checked > 400 || run?.phase !== 'wave') { checked = now; checkTrophies(); }
   if (run.phase !== 'wave') return;
+  chatter(dt);
   shake = Math.max(0, shake - dt);
   recoil = Math.max(0, recoil - dt * 8);
   Deep.cam.intro = Math.max(0, Deep.cam.intro - dt / 1.5);
@@ -667,7 +801,7 @@ function loop(now) {
   stains = stains.filter((s) => s.age < 9);
   fx = fx.filter((e) => e.age < e.life);
   for (const [k, t] of flashing) { if (t <= dt) flashing.delete(k); else flashing.set(k, t - dt); }
-  draw(now);
+  between(debt / STEP, () => draw(now));
   drawHud();
 }
 

@@ -340,15 +340,15 @@ const PANELS = {
     },
   },
   jugar: {
-    key: () => [state.memory.games, state.form === 'egg', state.asleep, !!state.explore, state.stats.energia < 15, !!stopGame],
+    key: () => [state.memory.games, state.factory, state.form === 'egg', state.asleep, !!state.explore, state.stats.energia < 15, !!stopGame],
     build: () => {
       const blocked = state.form === 'egg' || state.asleep || !!state.explore || state.stats.energia < 15 || !!stopGame;
       return [
         ...head('Minijuegos', 'Jugar da monedas para comida, decoración y la máquina, y gasta energía.'),
         ...Object.entries(C.GAMES).map(([id, g]) => el('div', { className: 'game' },
           el('div', {}, el('h3', { textContent: g.name }), el('p', { textContent: g.desc }),
-            el('p', { textContent: state.memory.games[id] ? `Récord: ${state.memory.games[id].best}` : 'Sin récord todavía' })),
-          el('button', { className: 'solid', textContent: 'Jugar', 'aria-label': `Jugar a ${g.name}`, disabled: blocked, onclick: () => (g.window ? byte.open('arena') : startGame(id)) }))),
+            el('p', { textContent: id === 'fabrica' ? `Objetivos cumplidos: ${state.factory.length}` : state.memory.games[id] ? `Récord: ${state.memory.games[id].best}` : 'Sin récord todavía' })),
+          el('button', { className: 'solid', textContent: 'Jugar', 'aria-label': `Jugar a ${g.name}`, disabled: blocked, onclick: () => (g.window ? byte.open(id) : startGame(id)) }))),
       ];
     },
   },
@@ -513,7 +513,7 @@ function startGame(id) {
   const halt = Games[id]({
     play,
     hud: (...parts) => { info.textContent = parts.join('   '); },
-    pet: () => ({ form: state.form, skin: Skins.of(state), hat: state.room.gorro }),
+    pet: () => ({ form: state.form, skin: Skins.of(state), hat: state.room.gorro, wear: state.wear?.on }),
     end: async (score) => {
       stopGame?.();
       stopGame = () => {};

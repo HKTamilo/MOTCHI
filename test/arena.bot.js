@@ -14,9 +14,6 @@ function steer(run) {
   for (const f of run.foes) flee(f, 62 + f.r * 2, 2.4);
   for (const f of run.foes) if (f.air > 0) flee({ x: f.tx, y: f.ty }, 60, 4); // la marca de dónde caerá
   for (const p of run.darts) flee(p, 42, 2);
-  const m = run.map;
-  if (h.x < 90) x += 1.5; if (h.x > m.w - 90) x -= 1.5;
-  if (h.y < 90) y += 1.5; if (h.y > m.h - 90) y -= 1.5;
   const goal = [...run.loot, ...run.chests, ...(run.drops || [])].sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0];
   if (goal) { const d = Math.hypot(goal.x - h.x, goal.y - h.y) || 1; x += ((goal.x - h.x) / d) * 0.6; y += ((goal.y - h.y) / d) * 0.6; }
   const foe = run.deep && A.closest(run.foes, h, 300);
@@ -55,8 +52,8 @@ function shop(run, smart) {
   }
 }
 
-function play(seed, { smart = true, skill = 0.6, check, web = [], dt = 1 / 30, maxWave = 99 } = {}) {
-  const run = A.create({ seed, web });
+function play(seed, { smart = true, skill = 0.6, check, web = [], wear = [], dt = 1 / 30, maxWave = 99 } = {}) {
+  const run = A.create({ seed, web, wear });
   A.buy(run, 0);
   for (let i = 0; i < 150000 && run.phase !== 'lost'; i++) {
     if (run.phase === 'shop') {

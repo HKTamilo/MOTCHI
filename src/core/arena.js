@@ -3,6 +3,8 @@
 (() => {
   const Chess = typeof module !== 'undefined' ? require('./chess') : globalThis.Chess;
   const Web = typeof module !== 'undefined' ? require('./web') : globalThis.Web;
+  const Land = typeof module !== 'undefined' ? require('./land') : globalThis.Land;
+  const Wear = typeof module !== 'undefined' ? require('./wear') : globalThis.Wear;
   const SLOTS = 6;
   const MAX_JOKERS = 5;
   const RANKS = [2, 10];
@@ -183,6 +185,7 @@
     fantasma: { name: 'Proceso fantasma', hp: 18, dmg: 6, speed: 50, r: 10, move: 'ghost', from: 6, weight: 4, coins: 2 },
     jinete: { name: 'Caballo negro', hp: 34, dmg: 9, speed: 36, r: 12, move: 'leap', from: 8, weight: 2, coins: 3 },
     respaldo: { name: 'Respaldo maldito', hp: 28, dmg: 4, speed: 34, r: 11, move: 'heal', from: 10, weight: 1.5, coins: 3 },
+    gallina: { name: 'Gallina dorada', hp: 26, dmg: 0, speed: 84, r: 10, move: 'flee' },
     peon: { name: 'Peón negro', hp: 11, dmg: 5, speed: 54, r: 8, move: 'chase' },
     ventana: { name: 'Ventana Eterna', title: 'La que nunca se cierra', hp: 330, dmg: 8, speed: 30, r: 28, move: 'boss', boss: true },
     kernel: { name: 'Kernel Rojo', title: 'El corazón podrido del sistema', hp: 520, dmg: 11, speed: 36, r: 27, move: 'boss', boss: true },
@@ -190,16 +193,24 @@
     rey: { name: 'Rey Negro', title: 'Nadie le ha dado jaque', hp: 440, dmg: 10, speed: 34, r: 27, move: 'boss', boss: true, calls: 'peon' },
   };
 
+  // De repente pasa algo raro por unos segundos.
+  const GAGS = {
+    baile: { name: '¡Se armó la fiesta!', text: 'Los monstruos no pueden dejar de bailar', time: 6 },
+    gigantes: { name: '¡Inflados!', text: 'Enormes, lentos y blanditos: reciben 60 % más de daño', time: 9 },
+    patos: { name: 'Lluvia de patos', text: 'Pronóstico: goma maciza', time: 8 },
+    gallina: { name: '¡La gallina dorada!', text: 'Atrápala antes de que se vaya: lleva una prenda', time: 14 },
+  };
+
   // Cada mapa dura cuatro oleadas y termina en un jefe.
   const MAPS = [
-    { id: 'placa', name: 'Placa madre', w: 1500, h: 1100, blocks: 38, boss: 'ventana' },
-    { id: 'tablero', name: 'El tablero', w: 1680, h: 1280, blocks: 46, boss: 'rey' },
-    { id: 'papelera', name: 'Papelera de reciclaje', w: 1800, h: 1200, blocks: 54, boss: 'kernel' },
-    { id: 'nube', name: 'La nube', w: 2100, h: 1400, blocks: 60, boss: 'pantallazo' },
+    { id: 'placa', name: 'Placa madre', boss: 'ventana' },
+    { id: 'tablero', name: 'El tablero', boss: 'rey' },
+    { id: 'papelera', name: 'Papelera de reciclaje', boss: 'kernel' },
+    { id: 'nube', name: 'La nube', boss: 'pantallazo' },
   ];
 
   // La grieta: de repente la oleada salta a este mapa gigante, que se ve en 3D. Ahí se puede saltar y hay altares con sellos.
-  const RIFT = { id: 'abismo', name: 'La tercera dimensión', w: 4800, h: 4000, blocks: 150, cell: 50, foe: 1.9, reach: 1.35, crowd: 2.2 };
+  const RIFT = { id: 'abismo', name: 'La tercera dimensión', foe: 1.9, reach: 1.35, crowd: 2.2 };
   // Lo que se pilla en el mapa 3D. Las armas se gastan por munición y el resto por segundos.
   // Las armas se disparan a mano; su daño sale del promedio de las tuyas, así crecen contigo.
   const GEAR = {
@@ -295,6 +306,7 @@
     for (const id of Object.keys(RUNES)) s.resonance[id] = run.weapons.filter((w) => runesOf(w).includes(id)).length >= RESONANCE;
     for (const [id, n] of Object.entries(run.ups || {})) UPGRADES[id].apply(s, n);
     for (const id of run.web || []) Web.NODES[id].apply(s, run);
+    Wear.apply(s, run.wear || []);
     run.jokers.forEach((j, i) => {
       let from = i;
       while (run.jokers[from] && run.jokers[from].id === 'espejo') from++; // varios espejos seguidos copian al mismo
@@ -321,12 +333,13 @@
   const newWeapon = (run, id) => ({ id, suit: pick(run, SUIT_IDS), rank: RANKS[0] + Math.floor(rnd(run) * (RANKS[1] - RANKS[0] + 1)), tier: 1, cd: 0 });
 
   // web: las runas que tienes desbloqueadas en la telaraña.
-  function create({ seed, web = [] }) {
+  function create({ seed, web = [], wear = [], owned = [] }) {
     const run = {
       v: 1, seed, rng: seed | 0, phase: 'pick', wave: 0, time: 0, clock: 0, coins: 0, kills: 0, key: 1, rerolls: 0,
       hero: { x: 0, y: 0, hp: 30, max: 30, safe: 0, dir: 1, moving: false },
       weapons: [], jokers: [], levels: {}, offers: [], map: null, foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [],
       spawnIn: 0, best: 0, mates: 0, ups: {}, gifts: null, blood: 0, chess: null, chessAt: [], seenChess: [], web: [...web],
+      wear: [...wear], owned: [...owned], clothes: [], found: [], gag: null, gagAt: 0,
     };
     if (web.includes('fortuna0')) run.coins = 5;
     if (web.includes('vida3')) run.ups.aliento = 1;
@@ -336,48 +349,13 @@
     return run;
   }
 
-  // ---------- Terreno de la grieta ----------
-  // Alturas en una cuadrícula: el dibujo usa los mismos triángulos, así los pies calzan justo con el suelo.
-  function raise(run, map) {
-    const { cell } = RIFT;
-    const p = Array.from({ length: 6 }, () => between(run, 0, Math.PI * 2));
-    const cols = map.w / cell + 1;
-    const heights = [];
-    for (let j = 0; j <= map.h / cell; j++) {
-      for (let i = 0; i < cols; i++) {
-        const [x, y] = [i * cell, j * cell];
-        const wave = Math.sin(x / 210 + p[0]) * Math.cos(y / 190 + p[1]) * 56 + Math.sin((x + y) / 330 + p[2]) * 50 + Math.cos((x - y) / 420 + p[3]) * 44;
-        const t = Math.max(0, wave + 130) / 62; // mesetas unidas por rampas
-        const f = clamp((t % 1 - 0.35) / 0.65, 0, 1);
-        heights.push(Math.round((Math.floor(t) + f * f * (3 - 2 * f)) * 62));
-      }
-    }
-    Object.assign(map, { heights, cols, low: [] });
-    const all = map.blocks;
-    map.blocks = [];
-    all.forEach((b, i) => { // uno de cada tres es una plataforma a la que se puede saltar; el resto, torres
-      const floor = ground(map, b.x + b.w / 2, b.y + b.h / 2);
-      b.top = Math.round(floor + (i % 3 ? between(run, 80, i % 5 ? 170 : 340) : between(run, 18, 36)));
-      (i % 3 ? map.blocks : map.low).push(b);
-    });
-  }
-  function ground(map, x, y) {
-    if (!map.heights) return 0;
-    const cx = clamp(x / RIFT.cell, 0, map.cols - 1.001);
-    const cy = clamp(y / RIFT.cell, 0, map.heights.length / map.cols - 1.001);
-    const [i, j] = [Math.floor(cx), Math.floor(cy)];
-    const [fx, fy] = [cx - i, cy - j];
-    const at = j * map.cols + i;
-    const [b, c] = [map.heights[at + 1], map.heights[at + map.cols]];
-    if (fx + fy < 1) { const a = map.heights[at]; return a + (b - a) * fx + (c - a) * fy; }
-    const d = map.heights[at + map.cols + 1];
-    return d + (c - d) * (1 - fx) + (b - d) * (1 - fy);
-  }
+  // ---------- Terreno ----------
+  const { ground } = Land;
   // Lo que se pisa: el terreno o la plataforma que haya encima.
   function surface(map, x, y, roofs = false) {
     let top = ground(map, x, y);
     if (roofs) for (const b of map.blocks) if (b.top > top && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) top = b.top;
-    if (map.low) for (const b of map.low) if (b.top > top && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) top = b.top;
+    for (const b of map.low) if (b.top > top && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) top = b.top;
     return top;
   }
 
@@ -397,7 +375,7 @@
       const speed = s.speed * RUN * (1 + h.hop) * (ride.patineta ? 1.6 : 1) * clamp(1 - slope * 0.4, 0.6, 1.5); // cuesta abajo se vuela
       h.x += dx * speed * dt;
       h.y += dy * speed * dt;
-      collide({ w: map.w, h: map.h, blocks: [...map.blocks, ...map.low].filter((b) => b.top > from + 6) }, h, 7); // volando se puede llegar a los techos
+      collide({ blocks: [...map.blocks, ...map.low].filter((b) => b.top > from + 6) }, h, 7); // volando se puede llegar a los techos
     }
     const floor = surface(map, h.x, h.y, true);
     h.roof = inBlock(map, h.x, h.y);
@@ -405,7 +383,7 @@
       h.chain = Math.max(0, h.chain - dt);
       if (!h.chain) h.hop = Math.max(0, h.hop - dt * 0.8);
       if (input.jump) {
-        if (h.chain && h.moving) h.hop = Math.min(HOP, h.hop + 0.12);
+        if (h.chain && h.moving) { h.hop = Math.min(HOP, h.hop + 0.12); if (h.hop >= HOP) run.flew = 1; }
         h.vz = JUMP * (ride.resortes ? 1.6 : 1) * s.jump + clamp(h.climb, 0, 160) * 0.5; // una rampa te lanza más alto
         h.z = Math.max(0.01, from + h.vz * dt - floor);
         events.push({ t: 'jump', hop: h.hop });
@@ -428,23 +406,22 @@
   }
 
   function buildMap(run, base = mapOf(run.wave)) {
-    const map = { id: base.id, name: base.name, w: base.w, h: base.h, blocks: [] };
-    for (let i = 0; i < 2000 && map.blocks.length < base.blocks; i++) {
-      const b = { w: Math.round(between(run, 3, 10)) * 8, h: Math.round(between(run, 3, 7)) * 8, look: Math.floor(rnd(run) * 3) };
-      if (base.cell) { const k = rnd(run) < 0.25 ? 3 : 1.5; b.w = Math.round(b.w * k); b.h = Math.round(b.h * k); }
-      b.x = Math.round(between(run, 40, map.w - b.w - 40));
-      b.y = Math.round(between(run, 40, map.h - b.h - 40));
-      const nearStart = Math.abs(b.x + b.w / 2 - map.w / 2) < 110 + (base.cell ? b.w / 2 : 0) && Math.abs(b.y + b.h / 2 - map.h / 2) < 90 + (base.cell ? b.h / 2 : 0);
-      const clear = map.blocks.every((o) => b.x > o.x + o.w + 44 || o.x > b.x + b.w + 44 || b.y > o.y + o.h + 44 || o.y > b.y + b.h + 44);
-      if (clear && !nearStart) map.blocks.push(b);
-    }
-    if (base.cell) raise(run, map);
-    run.map = map;
-    run.hero.x = map.w / 2;
-    run.hero.y = map.h / 2;
+    run.map = Land.create({ id: base.id, name: base.name, deep: base === RIFT, seed: Math.floor(rnd(run) * 2 ** 31) });
+    Object.assign(run.hero, { x: 0, y: 0 });
   }
 
-  // Empuja un círculo fuera de los bloques y de los bordes. Devuelve si chocó.
+  // El mundo no se acaba: al entrar en un trozo nuevo puede haber cofres, altares o cosas para pillar.
+  function explore(run) {
+    for (const c of Land.settle(run.map, run.hero.x, run.hero.y)) {
+      const at = { x: c.x + 40 + c.r[0] * (run.map.size - 80), y: c.y + 40 + c.r[1] * (run.map.size - 80) };
+      if (inBlock(run.map, at.x, at.y, 14)) continue;
+      if (c.r[2] < (run.deep ? 0.2 : 0.08)) run.chests.push(at);
+      else if (run.deep && c.r[2] < 0.28) run.altars.push({ ...at, charge: 0 });
+      else if (run.deep && c.r[2] < 0.5) run.drops.push({ ...at, id: Object.keys(GEAR)[Math.floor(c.r[3] * Object.keys(GEAR).length)] });
+    }
+  }
+
+  // Empuja un círculo fuera de los bloques. Devuelve si chocó.
   function collide(map, o, r) {
     let touched = false;
     for (const b of map.blocks) {
@@ -464,8 +441,6 @@
         sides.sort((a, c) => a[0] - c[0])[0][1]();
       }
     }
-    o.x = clamp(o.x, r, map.w - r);
-    o.y = clamp(o.y, r, map.h - r);
     return touched;
   }
 
@@ -477,7 +452,7 @@
       const a = between(run, 0, Math.PI * 2);
       const d = between(run, lo, hi);
       const p = { x: h.x + Math.cos(a) * d, y: h.y + Math.sin(a) * d };
-      if (p.x > r && p.y > r && p.x < run.map.w - r && p.y < run.map.h - r && !inBlock(run.map, p.x, p.y, r)) return p;
+      if (!inBlock(run.map, p.x, p.y, r)) return p;
     }
     return null;
   }
@@ -502,7 +477,8 @@
   const riftTime = (run) => (run.wave === 3 || (run.wave > 4 && !isBossWave(run.wave) && rnd(run) < 0.35) ? between(run, 3, 6) : 0);
   function openRift(run, events) {
     for (const c of run.loot) run.coins += c.n;
-    run.home = run.map;
+    run.home = { map: run.map, x: run.hero.x, y: run.hero.y };
+    run.gag = null;
     buildMap(run, RIFT);
     Object.assign(run, { deep: true, riftAt: 0, foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [], altars: [], spawnIn: 1.4, time: run.time + 10 });
     run.hero.safe = 2.4;
@@ -625,8 +601,10 @@
 
   function startWave(run) {
     run.wave += 1;
-    if (!run.map || (run.wave - 1) % 4 === 0) buildMap(run);
-    Object.assign(run, { phase: 'wave', foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [], offers: [], spawnIn: 0.6, time: waveTime(run.wave), clock: 0, chess: null, chessAt: duelTimes(run), deep: false, altars: [], drops: [], gear: { gun: null, time: {} }, riftAt: riftTime(run) });
+    if (!run.map?.seen || (run.wave - 1) % 4 === 0) buildMap(run);
+    else Land.renew(run.map);
+    for (const k of ['wear', 'owned', 'found']) run[k] ||= []; // partidas guardadas antes de que hubiera prendas
+    Object.assign(run, { phase: 'wave', foes: [], shots: [], darts: [], loot: [], turrets: [], mines: [], chests: [], offers: [], spawnIn: 0.6, time: waveTime(run.wave), clock: 0, chess: null, chessAt: duelTimes(run), deep: false, altars: [], drops: [], gear: { gun: null, time: {} }, riftAt: riftTime(run), clothes: [], found: [], hurt: false, gag: null, gagAt: run.wave > 1 && !isBossWave(run.wave) && rnd(run) < 0.55 ? between(run, 4, 12) : 0 });
     Object.assign(run.hero, { z: 0, vz: 0, hop: 0, chain: 0, climb: 0 });
     run.hero.max = stats(run).max;
     run.hero.hp = run.hero.max;
@@ -660,6 +638,7 @@
     let k = lucky ? 4 : crit ? s.critMult : 1;
     if (foe.slow > 0) k *= [1, 1.25, 1.5][s.level.frio];
     if (foe.elite === 'blindado') k *= 0.7;
+    if (run.gag?.id === 'gigantes') k *= 1.6;
     const n = Math.max(1, Math.round(amount * k));
     foe.hp -= n;
     if (foe.hp < foe.max * Math.max((FOES[foe.id].boss ? [0, 0, 0.08] : [0, 0.12, 0.25])[s.level.realeza], FOES[foe.id].boss ? 0 : s.execute)) foe.hp = 0; // remate
@@ -684,8 +663,11 @@
     run.kills += 1;
     tell(run, 'onKill');
     events.push({ t: 'die', x: foe.x, y: foe.y, id: foe.id });
+    if (base.boss) run.bosses = (run.bosses || 0) + 1;
+    if (foe.id === 'gallina') run.hens = (run.hens || 0) + 1;
+    dropWear(run, foe);
     if (foe.elite === 'explosivo') for (let i = 0; i < 8; i++) dart(run, foe, (i / 8) * Math.PI * 2, 80, base.dmg * 0.7);
-    const coins = base.boss ? 12 : foe.elite ? 4 : foe.child ? 0 : rnd(run) < (s.level.suerte > 1 ? 0.5 : 0.36) * (run.deep ? 0.5 : 1) ? base.coins || 1 : 0;
+    const coins = base.boss ? 12 : foe.id === 'gallina' ? 15 : foe.elite ? 4 : foe.child ? 0 : rnd(run) < (s.level.suerte > 1 ? 0.5 : 0.36) * (run.deep ? 0.5 : 1) ? base.coins || 1 : 0;
     if (runes.includes('sangre')) { run.blood = (run.blood || 0) + rune(runes, 'sangre', s); if (run.blood >= 14) { run.blood -= 14; heal(run, 1); } }
     const extra = gold + 0.2 * rune(runes, 'fortuna', s);
     if (extra && !foe.child && rnd(run) < extra) run.loot.push({ x: foe.x, y: foe.y, n: 1 });
@@ -694,6 +676,24 @@
     if (base.splits && !foe.child) {
       for (const d of [-1, 1]) spawn(run, foe.id, { x: foe.x + d * 9, y: foe.y }, { child: true, r: 6, hp: Math.ceil(foe.max * 0.35), max: Math.ceil(foe.max * 0.35) });
     }
+  }
+
+  // Los jefes siempre sueltan una prenda; el resto, de vez en cuando.
+  const WEAR_ODDS = { boss: 1, elite: 0.05, foe: 0.008 };
+  function dropWear(run, foe) {
+    const base = FOES[foe.id];
+    if (foe.child || !run.clothes) return;
+    const hen = foe.id === 'gallina';
+    if (rnd(run) >= (base.boss || hen ? WEAR_ODDS.boss : foe.elite ? WEAR_ODDS.elite : WEAR_ODDS.foe)) return;
+    const from = hen ? pick(run, Object.keys(FOES).filter((id) => FOES[id].from)) : foe.id;
+    const id = Wear.roll(from, run.owned, rnd(run));
+    if (id) run.clothes.push({ x: foe.x, y: foe.y, id });
+  }
+  function takeWear(run, c, events) {
+    const fresh = !run.owned.includes(c.id);
+    if (fresh) run.owned.push(c.id);
+    run.found.push(c.id);
+    events.push({ t: 'wear', id: c.id, fresh, x: c.x, y: c.y });
   }
 
   function explode(run, x, y, r, dmg, s, events, look, runes) {
@@ -713,6 +713,7 @@
     const grow = 1 + (run.wave - 1) * 0.12 + Math.max(0, run.wave - 12) * 0.08;
     const n = Math.max(1, Math.round((amount * grow * 12) / (12 + s.armor)));
     h.hp -= n;
+    run.hurt = true;
     h.safe = 0.45;
     tell(run, 'onHurt');
     events.push({ t: 'ouch', x: h.x, y: h.y, n });
@@ -911,6 +912,30 @@
   }
 
   const LEAP = 1; // segundos que un Caballo negro pasa en el aire
+  function startGag(run, events) {
+    run.gagAt = 0;
+    const id = pick(run, Object.keys(GAGS));
+    run.gag = { id, time: GAGS[id].time, next: 0.4 };
+    const p = id === 'gallina' && spotNear(run, 130, 180, 12);
+    if (p) spawn(run, 'gallina', p);
+    events.push({ t: 'gag', id });
+  }
+  function playGag(run, s, dt, events) {
+    const g = run.gag;
+    g.time -= dt;
+    g.next -= dt;
+    if (g.id === 'patos' && g.next <= 0) {
+      g.next = 0.32;
+      const close = run.foes.filter((f) => f.hp > 0 && near(f, run.hero, run.deep ? 380 : 230));
+      const p = close.length ? pick(run, close) : spotNear(run, 40, 180, 4);
+      const hit = run.weapons.reduce((n, w) => n + damage(w, s), 0) / Math.max(1, run.weapons.length);
+      if (p) { const [x, y] = [p.x, p.y]; explode(run, x, y, 36, hit * 1.6, s, events, 'pato', []); events.push({ t: 'duck', x, y }); }
+    }
+    if (g.time > 0) return;
+    if (g.id === 'gallina') { const hen = run.foes.find((f) => f.id === 'gallina'); if (hen) { events.push({ t: 'escape', x: hen.x, y: hen.y }); run.foes = run.foes.filter((f) => f !== hen); } }
+    run.gag = null;
+  }
+
   function moveFoe(run, f, s, dt, events) {
     const base = FOES[f.id];
     const h = run.hero;
@@ -920,14 +945,25 @@
     f.cd -= dt;
     f.bite -= dt;
     f.slow = Math.max(0, f.slow - dt);
-    if (run.deep && d > 640 && !base.boss) { const p = spotNear(run, 320, 460, f.r); if (p) { [f.x, f.y] = [p.x, p.y]; f.air = 0; return; } } // nadie se queda atrás
+    if (d > (run.deep ? 640 : 460) && base.move !== 'flee') { // el mundo no tiene fin, pero nadie se queda atrás: reaparece por delante
+      let p = null;
+      for (let i = 0; i < 6; i++) { p = spotNear(run, run.deep ? 320 : 230, run.deep ? 460 : 300, f.r) || p; if (p && (p.x - h.x) * (h.mx || 0) + (p.y - h.y) * (h.my || 0) >= 0) break; }
+      if (p) { [f.x, f.y] = [p.x, p.y]; f.air = 0; f.rush = 0; return; }
+    }
     let speed = base.speed * (run.deep ? RIFT.foe : 1) * (f.child ? 1.25 : 1) * (1 + run.wave * 0.012) * (f.slow > 0 ? (base.boss ? 0.8 : 0.5) : 1) * (f.elite ? ELITES[f.elite].speed : 1);
     if (f.burn > 0) {
       f.burn -= dt;
       f.tick -= dt;
       if (f.tick <= 0) { f.tick = 0.5; hurtFoe(run, f, f.heat, s, events, { sub: true, look: 'soplete' }); if (f.hp <= 0) return; }
     }
+    if (run.gag?.id === 'baile' && !base.boss) { f.rush = 0; f.air = 0; return; }
+    if (run.gag?.id === 'gigantes') speed *= 0.75;
     let [mx, my] = [dx / d, dy / d];
+    if (base.move === 'flee') { // corre en zigzag y se cansa cada tanto
+      const zig = Math.sin(run.clock * 5 + f.key) * 0.9;
+      [mx, my] = d < 210 ? [-mx - my * zig, -my + mx * zig] : [-my * f.side, mx * f.side];
+      if (run.clock % 3 < 0.9) speed *= 0.35;
+    }
 
     if (base.move === 'shoot') {
       if (d < 95) { mx = -mx; my = -my; } else if (d < 135) { [mx, my] = [-my * f.side, mx * f.side]; }
@@ -978,15 +1014,13 @@
     }
     f.x += mx * speed * dt;
     f.y += my * speed * dt;
-    if (base.move === 'ghost' || (run.deep && h.roof)) { // los fantasmas atraviesan los bloques; si te subes a un techo, la horda trepa
-      f.x = clamp(f.x, f.r, run.map.w - f.r);
-      f.y = clamp(f.y, f.r, run.map.h - f.r);
-    } else if (collide(run.map, f, f.r) && f.rush <= 0) { // rodea el bloque en vez de quedarse pegado
+    // Los fantasmas atraviesan los bloques; si te subes a un techo, la horda trepa.
+    if (base.move !== 'ghost' && !(run.deep && h.roof) && collide(run.map, f, f.r) && f.rush <= 0) { // rodea el bloque en vez de quedarse pegado
       f.x += -my * f.side * speed * dt;
       f.y += mx * f.side * speed * dt;
       if (rnd(run) < dt * 0.4) f.side *= -1;
     }
-    if (f.bite <= 0 && !f.ghost && !aloft(h, f.r + 12) && near(f, h, f.r + 7)) {
+    if (base.dmg && f.bite <= 0 && !f.ghost && !aloft(h, f.r + 12) && near(f, h, f.r + 7)) {
       if (s.thorns && h.safe <= 0) hurtFoe(run, f, base.dmg * toughness(run.wave) ** 0.5 * s.thorns, s, events, { sub: true, look: 'cable' });
       hurtHero(run, base.dmg, s, events);
       f.bite = 0.8;
@@ -1021,6 +1055,7 @@
     const len = Math.hypot(input.x, input.y);
     h.moving = len > 0.1;
     if (h.moving) {
+      [h.mx, h.my] = [input.x, input.y];
       if (!run.deep) {
         h.x += (input.x / Math.max(1, len)) * s.speed * dt;
         h.y += (input.y / Math.max(1, len)) * s.speed * dt;
@@ -1034,6 +1069,10 @@
       useGear(run, input, s, dt, events);
       useAltars(run, dt, events);
     }
+
+    explore(run);
+    if (run.gagAt && run.clock >= run.gagAt) startGag(run, events);
+    if (run.gag) playGag(run, s, dt, events);
 
     // Llegada de enemigos
     const boss = isBossWave(run.wave);
@@ -1130,6 +1169,13 @@
       return false;
     });
 
+    if (run.clothes) run.clothes = run.clothes.filter((c) => {
+      const d = Math.hypot(h.x - c.x, h.y - c.y);
+      if (d < 13) { takeWear(run, c, events); return false; }
+      if (d < Math.max(60, s.pickup) || c.pulled) { c.pulled = true; c.x += ((h.x - c.x) / d) * 260 * dt; c.y += ((h.y - c.y) / d) * 260 * dt; }
+      return true;
+    });
+
     if (run.phase !== 'wave') return events;
     if (boss) {
       if (!run.foes.some((f) => FOES[f.id].boss)) endWave(run, s, events);
@@ -1142,6 +1188,11 @@
 
   function endWave(run, s, events) {
     for (const c of run.loot) run.coins += c.n; // lo que quedó en el suelo no se pierde
+    for (const c of run.clothes || []) takeWear(run, c, events);
+    run.clothes = [];
+    run.gag = null;
+    run.done = run.wave;
+    if (!run.hurt && run.wave > 2) run.clean = (run.clean || 0) + 1;
     run.loot = [];
     run.foes = [];
     run.darts = [];
@@ -1153,9 +1204,10 @@
     run.jokers = run.jokers.filter((j) => !broken.includes(j));
     run.report = { bonus, interest, broken: broken.length };
     if (run.deep) { // se vuelve al mapa de siempre
-      Object.assign(run, { map: run.home, home: null, deep: false, altars: [], drops: [], gear: { gun: null, time: {} } });
+      Object.assign(run, { map: run.home.map, deep: false, altars: [], drops: [], gear: { gun: null, time: {} } });
       Object.assign(run.hero, { roof: false, jet: false });
-      Object.assign(run.hero, { x: run.map.w / 2, y: run.map.h / 2, z: 0, vz: 0 });
+      Object.assign(run.hero, { x: run.home.x, y: run.home.y, z: 0, vz: 0 });
+      run.home = null;
     }
     run.phase = 'shop';
     tell(run, 'onWave');
@@ -1315,9 +1367,13 @@
   const cleared = (run) => (run.phase === 'shop' ? run.wave : Math.max(0, run.wave - 1));
   const score = (run) => cleared(run) * 50 + Math.floor(run.kills / 5);
 
+  // Cambia lo que lleva puesto en plena partida.
+  const dress = (run, ids) => { run.wear = [...ids]; run.hero.max = stats(run).max; run.hero.hp = Math.min(run.hero.hp, run.hero.max); };
+
   const api = {
+    dress,
     SLOTS, MAX_JOKERS, RANKS, SUITS, FAMILIES, DUOS, ELITES, WEAPONS, HANDS, JOKERS, TWEAKS, FOES, MAPS,
-    create, step, stats, hand, damage, weaponChips, buy, sell, sellPrice, fuse, partner, moveJoker, reroll, rerollPrice, tweakError, next, inBlock, isBossWave, mapOf, lapOf, cleared, score, startWave, ground, surface, HOP, GEAR, RIFT, ALTAR, RUNES, RESONANCE, UPGRADES, sockets, runesOf, tempo, jokerSlots, choose, needsTarget, targetError, chessMove, SLIP, MATE_MULT, LEAP, synergies, hold, orbs, closest,
+    create, step, stats, hand, damage, weaponChips, buy, sell, sellPrice, fuse, partner, moveJoker, reroll, rerollPrice, tweakError, next, inBlock, isBossWave, mapOf, lapOf, cleared, score, startWave, ground, surface, HOP, GEAR, RIFT, ALTAR, RUNES, RESONANCE, UPGRADES, sockets, runesOf, tempo, jokerSlots, choose, needsTarget, targetError, chessMove, SLIP, MATE_MULT, LEAP, synergies, hold, orbs, closest, GAGS,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.Arena = api;

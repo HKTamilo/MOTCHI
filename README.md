@@ -41,11 +41,17 @@ Oleadas sin final, cada vez más difíciles. Te mueves tú; las armas disparan s
 - **14 dúos**: parejas de armas con un efecto propio.
 - **30 comodines** que cambian las reglas de tu partida.
 - **Manos de cartas**: pares, tríos, color o escalera multiplican el daño.
-- **Cuatro mapas con su jefe**, once monstruos y enemigos corruptos desde la oleada 4.
+- **Mundo infinito y procedural:** no tiene bordes y cambia en cada partida.
+- **50 prendas para coleccionar**, desde comunes hasta mega. Los jefes siempre sueltan una. Cada una da un bono, y hay 9 conjuntos con premio extra. Tu mascota las usa también en el escritorio.
+- **20 logros** con medallas de bronce, plata, oro y diamante.
+- **Sorpresas:** bailes, gigantes, lluvias de patos y una gallina dorada que hay que atrapar.
+- **Cuatro climas con su jefe**, once monstruos y enemigos corruptos desde la oleada 4.
 
 ![Una oleada en marcha](docs/oleadas.png)
 
 ![La pelea en 3D](docs/tres-d.png)
+
+![El ropero, con las prendas encontradas](docs/ropero.png)
 
 ![La telaraña de runas](docs/telarana.png)
 
@@ -60,6 +66,31 @@ Oleadas sin final, cada vez más difíciles. Te mueves tú; las armas disparan s
 | Clic o F | Disparar lo que pillaste (en 3D) |
 | Mouse, Q o E | Girar la cámara (en 3D) |
 | Esc o P | Pausa |
+
+## La Fábrica
+
+Un mundo sin bordes, distinto cada vez. Saca minerales, arma cintas y máquinas que trabajan solas, y crece hasta lanzar un cohete a la nube. Un tutorial te guía en los primeros pasos.
+
+![Una fábrica en marcha](docs/fabrica.png)
+
+- **19 construcciones:** taladros, cintas, brazos, hornos, ensambladoras, laboratorios, electricidad y defensas.
+- **16 investigaciones** con cuatro tipos de datos, y una que se repite sin fin.
+- **Mundo procedural:** pradera, nieve, arena y tierra corrupta, con tesoros perdidos y oro que solo aparece lejos.
+- **Virus:** el calor de tu fábrica los atrae. Unos escupen, otros estallan, cada ocho ataques llega un jefe y sus nidos se acercan. También hay un mundo tranquilo, sin ataques.
+- **18 objetivos y 14 logros** que dan monedas para la máquina de mascotas.
+
+![Un ataque de virus](docs/ataque.png)
+
+| Tecla | Qué hace |
+| --- | --- |
+| WASD o flechas | Moverte |
+| Clic | Picar, construir o abrir una máquina |
+| Clic derecho | Quitar una construcción |
+| R | Girar |
+| Q | Copiar lo que señalas, o soltar la herramienta |
+| E, T, M | Fabricar, investigar y ver el mapa |
+
+![Un logro recién ganado](docs/logro.png)
 
 ## La Garra de Oro
 
@@ -121,6 +152,10 @@ JavaScript, HTML y CSS sobre Electron, sin empaquetador. `npm test` prueba las r
 | `src/core/catalog.js` | Mascotas, comidas, tesoros, decoración, misiones, logros y precios. Lo primero que conviene tocar |
 | `src/core/pet.js` | Necesidades, evolución, personalidad y la máquina |
 | `src/core/arena.js` | Reglas de Oleadas: `WEAPONS`, `FAMILIES`, `DUOS`, `JOKERS`, `FOES`, `RUNES`, `UPGRADES` y la dificultad |
+| `src/core/land.js` | El mundo infinito de Oleadas, por trozos |
+| `src/core/wear.js` | Las 50 prendas: `ITEMS`, `SETS`, `RARITY` y sus bonos. Se dibujan en `src/shared/wardrobe.js` |
+| `src/core/trophies.js` | Logros de Oleadas y La Fábrica. Sus medallas se dibujan en `src/shared/prize.js` |
+| `src/core/factory.js` | Reglas de La Fábrica: `ITEMS`, `BUILDS`, `TECHS`, `FOES`, mundo y tutorial. Se dibuja en `src/factory/` |
 | `src/core/web.js` | La telaraña: `THREADS`, costos y puntos por partida |
 | `src/core/chess.js` | Ajedrez de los duelos y sus problemas |
 | `src/arena/` | Dibujos de Oleadas: `arsenal.js` (armas), `villains.js` (villanos), `jokers.js` (comodines), `runes.js` (sellos y mejoras), `tree.js` (telaraña de runas), `deep.js` (motor 3D en WebGL, sin librerías) |
@@ -132,6 +167,12 @@ JavaScript, HTML y CSS sobre Electron, sin empaquetador. `npm test` prueba las r
 
 La partida se guarda en `%APPDATA%/Byte Pet/partida.json`. `test/arena.bot.js` es un jugador automático que sirve para medir la dificultad.
 
+## Licencia
+
+Byte Pet es código abierto con licencia [MIT](LICENSE): puedes usarlo, modificarlo, agregarle cosas y publicar tu versión. Si copias el código o una parte importante, la licencia exige conservar el aviso de autor.
+
+Si solo te inspiraste en las ideas, la licencia no te obliga a nada, pero agradecemos una mención: «Inspirado en [Byte Pet](https://github.com/HKTamilo/MOTCHI), de HKTamilo».
+
 ## Créditos
 
-Letra [Jersey 15](https://fonts.google.com/specimen/Jersey+15), con licencia SIL OFL.
+Letra [Jersey 15](https://fonts.google.com/specimen/Jersey+15), con su propia licencia, SIL OFL.

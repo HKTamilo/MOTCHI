@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>La Fábrica</title>
+<link rel="stylesheet" href="../shared/popup.css">
+<link rel="stylesheet" href="factory.css">
+<link rel="stylesheet" href="../shared/prize.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="hud" hidden>
+  <section id="goal" aria-live="polite"></section>
+  <div id="side">
+    <div id="menu"></div>
+    <div id="status"></div>
+  </div>
+  <div id="toasts" role="status"></div>
+  <div id="queue"></div>
+  <div id="bar"></div>
+</div>
+<aside id="sheet" hidden></aside>
+<main id="cover" hidden></main>
+<div id="tip" hidden></div>
+<script src="../core/catalog.js"></script>
+<script src="../core/factory.js"></script>
+<script src="../core/wear.js"></script>
+<script src="../core/trophies.js"></script>
+<script src="../shared/art.js"></script>
+<script src="../shared/creatures.js"></script>
+<script src="../shared/skins.js"></script>
+<script src="../shared/wardrobe.js"></script>
+<script src="../shared/prize.js"></script>
+<script src="../arena/villains.js"></script>
+<script src="sprites.js"></script>
+<script src="draw.js"></script>
+<script src="factory.js"></script>
+</body>
+</html>

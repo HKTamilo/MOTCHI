@@ -173,6 +173,13 @@
       const o = f * 2; g.ellipse(c, 54, 19, 9 + o, '#2a0208'); g.rect(22, 44, 40, 6, '#8a1220'); g.ellipse(c, 57, 12, 5 + o, '#ff6a22'); g.ellipse(c, 58, 8, 3 + o, '#ffd23d');
       fangs(g, 25, 58, 50, 7, true, 4); fangs(g, 30, 53, 62 + o, 5, false, 4);
     } },
+    gallina: { size: [30, 30], goo: '#ffe27a', draw(g, f) { // la dorada: premio con patas
+      g.tri(3, 8, 3, 20, 12, 18, '#d59a1c'); g.tri(6, 6, 6, 16, 14, 17, '#ffd83a');
+      g.ellipse(14, 17, 9, 7, ['#fff6a0', '#ffd83a', '#d59a1c']); g.ellipse(21, 10, 5, 6, ['#fff6a0', '#ffd83a', '#d59a1c']);
+      g.ellipse(13, 17, 5, 3.6 - f, ['#ffe873', '#f0bd2c', '#b97a14']); for (const x of [18, 21, 24]) g.ellipse(x, 4, 1.6, 2, '#e23b3f');
+      g.tri(25, 10, 30, 12, 25, 13, '#ff8a2e'); g.ellipse(25, 15, 1.2, 1.8, '#e23b3f'); g.rect(22, 8, 2, 3, VOID); g.set(22, 8, '#fff');
+      g.line(11, 23, f ? 8 : 12, 28, '#ff8a2e'); g.line(17, 23, f ? 19 : 15, 28, '#ff8a2e'); g.rect(f ? 7 : 11, 28, 4, 1, '#ff8a2e'); g.rect(f ? 18 : 14, 28, 4, 1, '#ff8a2e');
+    } },
     pantallazo: { size: [92, 92], goo: '#3f8cff', draw(g, f, spots) { // Jefe 3: la parca azul
       const c = 41.5;
       for (let i = 0; i < 74; i++) g.rect(78 - Math.floor(i / 24), 12 + i, 2, 1, i % 9 ? '#8a94b3' : '#dfe6fa'); // guadaña

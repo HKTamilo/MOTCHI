@@ -242,7 +242,7 @@ test('la grieta lleva a un mapa gigante, con salto y altares, y después se vuel
   const { map } = run;
   run.chessAt = [];
   for (let i = 0; i < 60 * 8 && !run.deep; i++) { run.hero.safe = 9; A.step(run, { x: 0, y: 0 }, 1 / 60); }
-  assert.ok(run.deep && run.map.w > map.w * 2); // en la oleada 3 llega siempre
+  assert.ok(run.deep && run.map.deep && !map.deep); // en la oleada 3 llega siempre
   assert.ok(!A.inBlock(run.map, run.hero.x, run.hero.y) && run.altars.length > 0 && run.chests.length > 0);
   run.hero.safe = 0;
   A.step(run, { x: 0, y: 0, jump: true }, 1 / 60);
@@ -254,7 +254,8 @@ test('la grieta lleva a un mapa gigante, con salto y altares, y después se vuel
   for (let i = 0; i < 60; i++) { run.hero.safe = 9; A.step(run, { x: 0, y: 0 }, 1 / 60); }
   assert.equal(run.hero.z, 0);
   // terreno disparejo, y saltar seguido corre más
-  assert.ok(Math.max(...run.map.heights) - Math.min(...run.map.heights) > 120);
+  const hills = Array.from({ length: 1600 }, (_, i) => A.ground(run.map, (i % 40) * 50, Math.floor(i / 40) * 50));
+  assert.ok(Math.max(...hills) - Math.min(...hills) > 120);
   let top = 0;
   for (let i = 0; i < 60 * 8; i++) {
     run.hero.safe = 9;
@@ -380,12 +381,12 @@ test('la misma semilla da la misma partida, también tras guardarla en la tienda
   assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
 });
 
-test('en partidas completas nadie sale del mapa ni queda dentro de un bloque', () => {
+test('en partidas completas nadie se pierde ni queda dentro de un bloque', () => {
   for (const seed of [11, 22, 33]) {
     const run = play(seed, {
       check: (r) => {
         if (r.phase !== 'wave') return;
-        for (const o of [r.hero, ...r.foes]) assert.ok(o.x >= 0 && o.y >= 0 && o.x <= r.map.w && o.y <= r.map.h);
+        for (const o of [r.hero, ...r.foes]) assert.ok(Number.isFinite(o.x) && Number.isFinite(o.y));
         assert.ok((r.deep && r.hero.roof) || !A.inBlock(r.map, r.hero.x, r.hero.y)); // en la grieta se puede estar sobre un techo
         assert.ok(r.hero.hp > 0 && r.hero.hp <= r.hero.max && r.coins >= 0);
       },

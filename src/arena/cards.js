@@ -130,6 +130,7 @@
         el('div', {}, el('h1', { textContent: `Oleada ${run.wave} superada` }),
           el('p', { textContent: `Ganaste ${r.bonus} monedas${r.interest ? ` y ${r.interest} de interés` : ''}.${r.broken ? ' Se rompió tu Cristal.' : ''}` })),
         el('div', { className: 'wallet' }, coins(run.coins)),
+        el('button', { textContent: 'Ropero', onclick: () => on.closet() }),
         el('button', { textContent: `Cambiar cartas (${reroll})`, disabled: run.coins < reroll, onclick: () => on.reroll() }),
         el('button', { className: 'go', onclick: () => on.next() }, nextBoss ? `Jefe: oleada ${run.wave + 1}` : `Oleada ${run.wave + 1}`, nextMap ? el('small', { textContent: nextMap }) : null)),
       el('section', { className: 'offers', 'aria-label': 'Tienda' }, ...offers),

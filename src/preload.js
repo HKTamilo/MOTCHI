@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('byte', {
   aiForget: (provider) => ipcRenderer.invoke('ai-forget', provider),
   aiModels: (provider) => ipcRenderer.invoke('ai-models', provider),
   mcpSet: (on) => ipcRenderer.invoke('mcp-set', on),
+  factoryLoad: () => ipcRenderer.invoke('factory-load'),
+  factorySave: (text) => ipcRenderer.invoke('factory-save', text),
+  factorySaveNow: (text) => ipcRenderer.sendSync('factory-save-now', text), // al cerrar la ventana
   pointer: (type) => ipcRenderer.send('pointer', type),
   icon: (dataUrl) => ipcRenderer.send('icon', dataUrl),
   onState: on('state'),

@@ -50,6 +50,7 @@
         held: pose.held,
         eating: active('eat'),
         hat: state.room.gorro,
+        wear: state.wear?.on,
         crack: state.xp,
       });
       ctx.filter = 'none';
