@@ -35,7 +35,7 @@ h1 { font-size: 46px; line-height: 1.05; }
 .chips span { font: 400 32px/1 Jersey, monospace; color: var(--brass-hi); }
 
 .screen { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 6px; background: var(--deeper); border: 6px solid var(--brass); box-shadow: inset 0 0 0 2px #6d4818, 0 0 0 1px #6d4818, 0 14px 32px rgba(0, 0, 0, .4); }
-#room { width: 100%; height: 100%; object-fit: cover; cursor: pointer; }
+#room { width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; cursor: pointer; }
 #bubble { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 80%; padding: 9px 16px; background: #fffaf0; border: 1px solid var(--brass); border-radius: 9px; box-shadow: 0 4px 12px rgba(10, 6, 24, .3); font-weight: 400; text-align: center; }
 #note { position: absolute; bottom: 16px; padding: 8px 16px; background: var(--ink); color: #fff; border-radius: 6px; font: 400 19px/1.3 Jersey, monospace; text-align: center; font-variant-numeric: tabular-nums; }
 

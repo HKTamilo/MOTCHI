@@ -1,5 +1,11 @@
 Descarga el archivo `.exe` y ábrelo. Windows puede avisar que no conoce al autor, porque el instalador no está firmado: elige **Más información** y **Ejecutar de todas formas**.
 
+## Arreglado en la 0.9.1
+
+- Al agrandar la ventana de la casa, a la mascota ya no se le cortan los pies.
+
+Lo que sigue llegó con la 0.9.0.
+
 ## Juego nuevo: La Fábrica
 
 Está en la casa de tu mascota, en **Jugar**.
@@ -24,4 +30,4 @@ Está en la casa de tu mascota, en **Jugar**.
 
 ## Código abierto
 
-Desde esta versión, Byte Pet tiene licencia MIT.
+Desde la 0.9.0, Byte Pet tiene licencia MIT.
