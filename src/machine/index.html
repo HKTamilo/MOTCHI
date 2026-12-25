@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>Máquina de mascotas</title>
+<link rel="stylesheet" href="../shared/popup.css">
+<link rel="stylesheet" href="machine.css">
+</head>
+<body>
+<main>
+  <canvas id="cab" width="390" height="570"></canvas>
+  <h1>La Garra de Oro</h1>
+  <button id="close" aria-label="Cerrar">×</button>
+  <div id="controls">
+    <button id="left" aria-label="Mover a la izquierda">◀</button>
+    <button id="drop">Bajar</button>
+    <button id="right" aria-label="Mover a la derecha">▶</button>
+  </div>
+  <p id="money"></p>
+  <button id="odds-btn">Probabilidades</button>
+  <section id="odds" hidden></section>
+  <section id="prize" hidden>
+    <canvas id="show" width="112" height="86" aria-hidden="true"></canvas>
+    <button id="skip">Saltar</button>
+    <p id="rarity"></p>
+    <div id="card" role="status">
+      <h2 id="pet-name"></h2>
+      <p id="pet-note"></p>
+    </div>
+    <div id="choice"><button id="take">Que me acompañe</button><button id="again">Otra vez</button></div>
+  </section>
+</main>
+<script src="../core/catalog.js"></script>
+<script src="../shared/art.js"></script>
+<script src="../shared/creatures.js"></script>
+<script src="../shared/skins.js"></script>
+<script src="machine.js"></script>
+</body>
+</html>

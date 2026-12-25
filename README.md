@@ -1,0 +1,121 @@
+<p align="center"><img src="docs/portada.png" alt="Byte Pet: una mascota en el escritorio, junto a su hotel" width="100%"></p>
+
+<h3 align="center">Un Tamagotchi moderno para Windows, hecho en píxeles</h3>
+
+<p align="center">
+  <a href="#instalar">Instalar</a> ·
+  <a href="#oleadas-el-roguelike">Oleadas</a> ·
+  <a href="#la-garra-de-oro">La Garra de Oro</a> ·
+  <a href="#conectar-una-ia">Conectar una IA</a> ·
+  <a href="#para-programar">Para programar</a>
+</p>
+
+Byte Pet camina por tu escritorio, por encima de tus ventanas. La puedes arrastrar de un monitor a otro, alimentarla y jugar con ella. Según cómo la trates cambian su personalidad y su forma adulta, y recuerda lo que hacen juntos.
+
+Funciona sin conexión. Todos los dibujos se hacen por código, píxel a píxel: no hay imágenes de personajes en el proyecto.
+
+## Qué trae
+
+- **22 mascotas** para coleccionar, y puedes cargar la tuya desde una imagen en pixel art: la app la recorta y la anima.
+- **Un hotel** en el escritorio donde viven las que no te acompañan. Los huéspedes dejan monedas.
+- **Una casa** para decorar. Pasa el cursor sobre un objeto y lo ves puesto antes de comprarlo.
+- **Misiones diarias y logros** con medallas de bronce, plata y oro.
+- **12 tesoros** que encuentra explorando.
+- **Cuatro juegos** para ganar monedas.
+- **Tres tamaños** de mascota: chica, mediana y grande.
+
+![La casa, probando la pared Palacio](docs/casa.png)
+
+![Las misiones del día y los logros](docs/misiones.png)
+
+## Oleadas, el roguelike
+
+Oleadas sin final, cada vez más difíciles. Te mueves tú; las armas disparan solas. Entre oleadas compras cartas y armas tu mano.
+
+- **16 armas**, cada una con dos familias. Con 2 de la misma familia ganas un bono, y con 4 uno mayor.
+- **6 dúos**: parejas de armas con un efecto propio.
+- **25 comodines** que cambian las reglas de tu partida.
+- **Manos de cartas**: pares, tríos, color o escalera multiplican el daño.
+- **Tres jefes**, y enemigos corruptos desde la oleada 6.
+
+![Una oleada en marcha](docs/oleadas.png)
+
+![La tienda, con armas, comodines y sinergias](docs/tienda.png)
+
+| Tecla | Qué hace |
+| --- | --- |
+| Flechas o WASD | Moverte |
+| Esc o P | Pausa |
+
+## La Garra de Oro
+
+Cada tirada cuesta 30 monedas de las que ganas jugando; no hay compras con dinero real. Las bolas se revuelven, la garra puede fallar y nada delata quién viene hasta que la cápsula se abre.
+
+<p align="center">
+  <img src="docs/maquina.png" alt="La máquina lista para jugar" width="31%">
+  <img src="docs/sorpresa.png" alt="La cápsula a punto de abrirse" width="31%">
+  <img src="docs/premio.png" alt="La mascota que salió" width="31%">
+</p>
+
+| Rareza | Probabilidad |
+| --- | --- |
+| Común | 50 % |
+| Raro | 26 % |
+| Épico | 14 % |
+| Legendario | 7 % |
+| Mítico | 2,5 % |
+| Secreto | 0,5 % |
+
+Tres bolas seguidas del mismo color aseguran raro o mejor. Si pasan 9 tiradas sin épico, la siguiente lo asegura.
+
+## Instalar
+
+Descarga el instalador para Windows desde [Releases](https://github.com/HKTamilo/MOTCHI/releases/latest) y ábrelo. No está firmado, así que Windows puede avisar que no conoce al autor.
+
+### Desde el código
+
+Necesitas Windows y [Node.js](https://nodejs.org).
+
+```
+git clone https://github.com/HKTamilo/MOTCHI.git
+cd MOTCHI
+npm install
+npm start
+```
+
+Para crear el instalador, que queda en `dist/`:
+
+```
+npm run dist
+```
+
+Al subir una etiqueta como `v0.4.0`, GitHub prueba el juego, arma el instalador y lo publica en Releases.
+
+## Conectar una IA
+
+Es opcional. En su casa, abre **Ajustes** y elige Claude, OpenAI, Ollama o cualquier servicio compatible. Después, un clic sobre la mascota abre una conversación.
+
+- La clave se cifra con Windows y se guarda solo en tu equipo.
+- También hay un servidor MCP para que otros programas hablen con ella. Escucha en `http://127.0.0.1:47823/mcp`, solo en tu equipo y con token.
+
+## Para programar
+
+JavaScript, HTML y CSS sobre Electron, sin empaquetador. `npm test` prueba las reglas del juego.
+
+| Dónde | Qué hay |
+| --- | --- |
+| `src/core/catalog.js` | Mascotas, comidas, tesoros, decoración, misiones, logros y precios. Lo primero que conviene tocar |
+| `src/core/pet.js` | Necesidades, evolución, personalidad y la máquina |
+| `src/core/arena.js` | Reglas de Oleadas: `WEAPONS`, `FAMILIES`, `DUOS`, `JOKERS`, `FOES` y la dificultad |
+| `src/arena/` | Dibujos de Oleadas: `arsenal.js` (armas), `villains.js` (villanos), `jokers.js` (comodines) |
+| `src/shared/` | Dibujos comunes: `art.js`, `creatures.js` (mascotas), `things.js` (comidas y tesoros) |
+| `src/home/` | La casa, `room.js` (muebles), los minijuegos y el importador de imágenes |
+| `src/hotel/`, `src/machine/`, `src/chat/`, `src/pet/` | Las otras ventanas |
+| `src/ai.js`, `src/mcp.js` | Conexión con IA y servidor MCP |
+| `src/main.js` | Ventanas, movimiento, bandeja y guardado |
+
+La partida se guarda en `%APPDATA%/Byte Pet/partida.json`. `test/arena.bot.js` es un jugador automático que sirve para medir la dificultad.
+
+## Créditos
+
+Letra [Jersey 15](https://fonts.google.com/specimen/Jersey+15), con licencia SIL OFL.

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>Hablar con tu mascota</title>
+<link rel="stylesheet" href="../shared/popup.css">
+<link rel="stylesheet" href="chat.css">
+</head>
+<body>
+<main>
+  <header><h1 id="who"></h1><button id="close" aria-label="Cerrar">×</button></header>
+  <div id="log" role="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="text" maxlength="1000" autocomplete="off" aria-label="Mensaje" placeholder="Escribe algo">
+    <button id="send">Enviar</button>
+  </form>
+</main>
+<script src="chat.js"></script>
+</body>
+</html>

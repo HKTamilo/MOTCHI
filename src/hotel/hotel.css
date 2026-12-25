@@ -1,0 +1,6 @@
+#spots button { position: absolute; padding: 0; border: 0; background: none; color: #fff; }
+#spots .roof { cursor: grab; }
+#spots .roof:active { cursor: grabbing; }
+#spots .price, #spots .coins { padding: 5px 12px 7px; font: 400 19px/1 Jersey, monospace; color: #1a1530; background: #f0cd83; border-radius: 5px; box-shadow: 0 3px 8px rgba(10, 6, 24, .45); }
+#spots .price:hover, #spots .coins:hover { background: #ffe3a3; }
+#label { position: absolute; left: 50%; top: 126px; transform: translateX(-50%); width: max-content; max-width: 320px; padding: 8px 15px; background: #1a2450; color: #fff; border: 1px solid #d9a94e; border-radius: 6px; font-weight: 400; font-size: 17px; text-align: center; pointer-events: none; }

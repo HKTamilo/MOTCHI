@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>Byte Pet</title>
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<main class="shell">
+  <section class="device" aria-label="Habitación">
+    <header>
+      <div>
+        <h1 id="name">Byte Pet</h1>
+        <p id="form"></p>
+      </div>
+      <p class="chips"><span id="chips">0</span> monedas</p>
+    </header>
+    <div class="screen">
+      <canvas id="room" width="512" height="360" aria-label="Tu mascota en su habitación. Haz clic para acariciarla."></canvas>
+      <p id="bubble" role="status" hidden></p>
+      <p id="note" hidden></p>
+      <div id="stage" hidden></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="actions" id="actions">
+      <button data-act="pet">Mimar</button>
+      <button data-act="clean">Bañar</button>
+      <button data-act="sleep">Dormir</button>
+      <button data-act="explore">Explorar</button>
+    </div>
+  </section>
+
+  <section class="side">
+    <nav role="tablist" id="tabs" aria-label="Secciones"></nav>
+    <div id="panel" role="tabpanel" tabindex="-1"></div>
+  </section>
+</main>
+
+<p id="toast" role="alert" hidden></p>
+
+<dialog id="welcome">
+  <form method="dialog">
+    <canvas id="welcome-egg" width="32" height="32"></canvas>
+    <h2>Llegó un huevo a tu PC</h2>
+    <label>¿Cómo se va a llamar?
+      <input id="pet-name" maxlength="16" required autocomplete="off" placeholder="Pixi">
+    </label>
+    <label>¿Y tú? (opcional)
+      <input id="user-name" maxlength="20" autocomplete="off">
+    </label>
+    <button>Adoptar</button>
+  </form>
+</dialog>
+
+<dialog id="importer">
+  <form method="dialog">
+    <h2>Dale vida a tu mascota</h2>
+    <div class="imp">
+      <div class="imp-left">
+        <div class="imp-frame"><canvas id="imp-big"></canvas></div>
+        <p id="imp-info"></p>
+        <p>Haz clic en cada ojo para que parpadee y duerma.</p>
+      </div>
+      <div class="imp-right">
+        <div class="poses">
+          <figure><canvas data-pose="calm" width="128" height="144"></canvas><figcaption>Quieta</figcaption></figure>
+          <figure><canvas data-pose="walk" width="128" height="144"></canvas><figcaption>Camina</figcaption></figure>
+          <figure><canvas data-pose="happy" width="128" height="144"></canvas><figcaption>Feliz</figcaption></figure>
+          <figure><canvas data-pose="sleep" width="128" height="144"></canvas><figcaption>Duerme</figcaption></figure>
+        </div>
+        <label>Nombre del aspecto <input id="imp-name" maxlength="16" required autocomplete="off"></label>
+        <label>Detalle
+          <select id="imp-detail"><option value="0">Automático</option><option value="24">24 píxeles</option><option value="32">32 píxeles</option><option value="48">48 píxeles</option><option value="64">64 píxeles</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="imp-cut"> Quitar el fondo</label>
+        <label class="check"><input type="checkbox" id="imp-flip"> En el dibujo mira hacia la izquierda</label>
+      </div>
+    </div>
+    <p id="imp-error" role="alert"></p>
+    <div class="imp-actions"><button type="button" id="imp-cancel" class="ghost">Cancelar</button><button id="imp-save">Usar esta mascota</button></div>
+  </form>
+</dialog>
+<input type="file" id="file" accept="image/png,image/gif,image/webp,image/jpeg,image/bmp" hidden>
+
+<script src="../core/catalog.js"></script>
+<script src="../shared/art.js"></script>
+<script src="../shared/things.js"></script>
+<script src="room.js"></script>
+<script src="../shared/creatures.js"></script>
+<script src="../shared/skins.js"></script>
+<script src="../shared/actor.js"></script>
+<script src="importer.js"></script>
+<script src="games.js"></script>
+<script src="home.js"></script>
+</body>
+</html>

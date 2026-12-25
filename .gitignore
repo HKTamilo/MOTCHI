@@ -1,0 +1,6 @@
+node_modules/
+dist/
+propuestas/
+src/local/
+.env*
+*.log

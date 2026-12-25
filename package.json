@@ -1,0 +1,46 @@
+{
+  "name": "byte-pet",
+  "productName": "Byte Pet",
+  "version": "0.4.0",
+  "description": "Una mascota digital que vive en tu escritorio",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "app.bytepet.desktop",
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/node_modules/**/*.{map,ts,mts,cts,md}",
+      "!**/node_modules/**/{test,tests,docs,examples}/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}

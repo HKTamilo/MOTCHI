@@ -1,0 +1,10 @@
+/* Base de las ventanas que flotan sobre el escritorio. */
+@font-face { font-family: Jersey; src: url('../fonts/jersey-15-latin-400-normal.woff2'); }
+:root { --ink: #1f2433; --lcd: #dfe9d2; --lcd-hi: #f1f6e8; --shell: #1f8a8c; --shell-lo: #125457; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--ink); font: 400 18px/1.22 Jersey, monospace; user-select: none; }
+h1, h2, p { margin: 0; font-weight: 400; }
+canvas { image-rendering: pixelated; display: block; }
+button { font: 400 20px/1.1 Jersey, monospace; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

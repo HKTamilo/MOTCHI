@@ -1,0 +1,18 @@
+@font-face {
+  font-family: Jersey;
+  font-weight: 400;
+  src: url('../fonts/jersey-15-latin-400-normal.woff2');
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+canvas { position: absolute; inset: 0; width: 240px; height: 224px; image-rendering: pixelated; cursor: grab; }
+canvas:active { cursor: grabbing; }
+#bubble {
+  position: absolute; left: 50%; bottom: 136px; transform: translateX(-50%); z-index: 1;
+  box-sizing: border-box; width: max-content; max-width: 224px; padding: 7px 11px;
+  font: 400 17px/1.25 Jersey, monospace; text-align: center; text-wrap: balance;
+  color: #1a2450; background: #fffaf0; border: 1px solid #d9a94e; border-radius: 9px; box-shadow: 0 3px 9px rgba(10, 6, 24, .35);
+}
+#bubble::after {
+  content: ''; position: absolute; left: calc(50% - 6px); bottom: -6px; width: 9px; height: 9px;
+  background: #fffaf0; border: solid #d9a94e; border-width: 0 1px 1px 0; transform: rotate(45deg);
+}

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+<title>Oleadas</title>
+<link rel="stylesheet" href="../shared/popup.css">
+<link rel="stylesheet" href="arena.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+<div id="hud" hidden>
+  <div id="life"><div id="life-bar"></div><span id="life-text"></span></div>
+  <div id="clock"><b id="time"></b><span id="wave"></span></div>
+  <div id="purse"></div>
+  <div id="boss" hidden><span id="boss-name"></span><div><i id="boss-bar"></i></div></div>
+  <div id="score"><span id="hand-name"></span><b id="mult"></b></div>
+  <div id="mini-jokers"></div>
+  <canvas id="map" width="126" height="92"></canvas>
+</div>
+<main id="panel" hidden></main>
+<script src="../core/catalog.js"></script>
+<script src="../core/arena.js"></script>
+<script src="../shared/art.js"></script>
+<script src="../shared/creatures.js"></script>
+<script src="../shared/skins.js"></script>
+<script src="sprites.js"></script>
+<script src="jokers.js"></script>
+<script src="villains.js"></script>
+<script src="arsenal.js"></script>
+<script src="cards.js"></script>
+<script src="arena.js"></script>
+</body>
+</html>
